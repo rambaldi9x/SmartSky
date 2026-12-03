@@ -1,0 +1,27 @@
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Environment & Secrets
+.env
+.env.local
+
+# Java / Maven
+backend/target/
+*.jar
+*.war
+*.class
+
+# Node / Vite
+frontend/node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Python & Cache
+__pycache__/
+*.pyc
+.cache/
+sams_prototype_demo.py

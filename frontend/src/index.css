@@ -1,0 +1,153 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #1e2438;
+    background:
+      radial-gradient(at 8% 8%, rgba(212, 222, 255, 0.82) 0%, transparent 48%),
+      radial-gradient(at 88% 10%, rgba(196, 224, 255, 0.78) 0%, transparent 45%),
+      radial-gradient(at 85% 92%, rgba(224, 217, 255, 0.75) 0%, transparent 45%),
+      radial-gradient(at 20% 90%, rgba(219, 234, 254, 0.6) 0%, transparent 40%),
+      #eef2fb;
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+}
+
+.glass-shell {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 24px 60px -18px rgba(71, 78, 182, 0.16),
+    0 6px 20px -6px rgba(15, 23, 42, 0.05);
+}
+
+.glass-sidebar {
+  background: linear-gradient(180deg, rgba(244, 247, 255, 0.94) 0%, rgba(233, 240, 255, 0.88) 100%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-right: 1px solid rgba(221, 228, 247, 0.9);
+}
+
+.glass-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    0 10px 30px -12px rgba(79, 70, 229, 0.09),
+    0 2px 8px -2px rgba(15, 23, 42, 0.04);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.glass-card:hover {
+  box-shadow:
+    0 14px 36px -12px rgba(79, 70, 229, 0.14),
+    0 4px 12px -2px rgba(15, 23, 42, 0.05);
+}
+
+.ai-violet-card {
+  background: linear-gradient(135deg, #625de8 0%, #8073f6 55%, #9f90fb 100%);
+  box-shadow: 0 18px 40px -12px rgba(98, 93, 232, 0.45);
+}
+
+.nav-pill-active {
+  background: linear-gradient(90deg, #5356e4 0%, #7f6ef7 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 20px -5px rgba(83, 86, 228, 0.48);
+}
+
+.nav-pill-inactive {
+  color: #4b5575;
+}
+
+.nav-pill-inactive:hover {
+  background: rgba(255, 255, 255, 0.78);
+  color: #36389c;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.badge-green  { background-color: #dcfce7; color: #15803d; }
+.badge-blue   { background-color: #e0e7ff; color: #4338ca; }
+.badge-indigo { background-color: #ede9fe; color: #5b21b6; }
+.badge-amber  { background-color: #fef3c7; color: #b45309; }
+.badge-red    { background-color: #fee2e2; color: #b91c1c; }
+.badge-slate  { background-color: #f1f5f9; color: #475569; }
+
+.input-glass {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #dde3f4;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8125rem;
+  color: #1e293b;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input-glass:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.16);
+}
+
+.btn-primary {
+  background: linear-gradient(90deg, #5356e4 0%, #7768f3 100%);
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 0.75rem;
+  box-shadow: 0 6px 16px -4px rgba(83, 86, 228, 0.42);
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+
+.btn-primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn-primary:active {
+  transform: translateY(1px);
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.88); }
+}
+
+.live-dot {
+  animation: pulseDot 1.6s infinite;
+}
+
+/* Custom sleek scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(99, 102, 241, 0.55);
+}

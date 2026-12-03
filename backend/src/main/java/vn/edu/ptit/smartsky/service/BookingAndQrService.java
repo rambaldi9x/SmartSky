@@ -1,0 +1,213 @@
+package vn.edu.ptit.smartsky.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import vn.edu.ptit.smartsky.config.KafkaTopicConfig;
+import vn.edu.ptit.smartsky.dto.ApiDtos.BookingCreateRequest;
+import vn.edu.ptit.smartsky.dto.ApiDtos.QrCheckinRequest;
+import vn.edu.ptit.smartsky.entity.*;
+import vn.edu.ptit.smartsky.repository.*;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class BookingAndQrService {
+    private final PassengerRepository passengerRepo;
+    private final BookingRepository bookingRepo;
+    private final TicketQrRepository ticketRepo;
+    private final FlightRepository flightRepo;
+    private final AuditLogRepository auditRepo;
+    private final RedisLockService redisLock;
+    private final KafkaEventStreamService kafkaStream;
+    private final String qrHmacSecret;
+
+    public BookingAndQrService(
+            PassengerRepository passengerRepo, BookingRepository bookingRepo,
+            TicketQrRepository ticketRepo, FlightRepository flightRepo,
+            AuditLogRepository auditRepo, RedisLockService redisLock,
+            KafkaEventStreamService kafkaStream,
+            @Value("${smartsky.security.qr-hmac-secret}") String qrHmacSecret) {
+        this.passengerRepo = passengerRepo;
+        this.bookingRepo = bookingRepo;
+        this.ticketRepo = ticketRepo;
+        this.flightRepo = flightRepo;
+        this.auditRepo = auditRepo;
+        this.redisLock = redisLock;
+        this.kafkaStream = kafkaStream;
+        this.qrHmacSecret = qrHmacSecret;
+    }
+
+    public List<TicketQr> getAllTickets() {
+        return ticketRepo.findAll(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "ticketId"));
+    }
+    public List<Passenger> getAllPassengers() {
+        return passengerRepo.findAll(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "passengerId"));
+    }
+
+    public String computeHmacSha256(String payload) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(qrHmacSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] raw = mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(raw);
+        } catch (Exception e) {
+            throw new IllegalStateException("HMAC-SHA256 error", e);
+        }
+    }
+
+    // UC-05: Đặt chỗ có khóa ghế phân tán Redis SETNX + Sinh vé điện tử QR ký số HMAC-SHA256
+    @Transactional
+    public TicketQr createBookingAndIssueQr(BookingCreateRequest req, String actor) {
+        Flight flight = flightRepo.findById(req.flightId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến bay"));
+
+        String cleanSeat = req.seatNo().trim().toUpperCase();
+        // 1. Kiểm tra ràng buộc Unique trong PostgreSQL trước
+        if (bookingRepo.existsByFlight_FlightIdAndSeatNoIgnoreCaseAndStatusNot(flight.getFlightId(), cleanSeat, "Đã hủy")) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ghế " + cleanSeat + " trên chuyến " + flight.getFlightNo() + " đã có người đặt!");
+        }
+        // 2. Khóa ghế phân tán trên Redis chống Race Condition
+        if (!redisLock.tryLockSeat(flight.getFlightId(), cleanSeat, req.idCard().trim())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Ghế " + cleanSeat + " trên chuyến " + flight.getFlightNo() + " đang được hành khách khác giữ trên Redis!");
+        }
+
+        Passenger pax = passengerRepo.findByIdCard(req.idCard().trim())
+                .orElseGet(() -> {
+                    Passenger p = new Passenger();
+                    p.setFullName(req.fullName().trim());
+                    p.setIdCard(req.idCard().trim());
+                    p.setEmail(req.email());
+                    p.setPhone(req.phone());
+                    p.setLoyaltyTier("Thương gia".equalsIgnoreCase(req.cabinClass()) ? "Vàng" : "Bạc");
+                    return passengerRepo.save(p);
+                });
+
+        String pnr = "PNR" + (801 + bookingRepo.count() + (int) (Math.random() * 90));
+        while (bookingRepo.existsById(pnr)) {
+            pnr = "PNR" + UUID.randomUUID().toString().substring(0, 5).toUpperCase();
+        }
+        long fare = "Thương gia".equalsIgnoreCase(req.cabinClass()) ? 4_200_000L : 1_850_000L;
+
+        Booking bk = new Booking();
+        bk.setPnrCode(pnr);
+        bk.setPassenger(pax);
+        bk.setFlight(flight);
+        bk.setSeatNo(cleanSeat);
+        bk.setCabinClass(req.cabinClass());
+        bk.setFareVnd(fare);
+        bk.setStatus("Đã xác nhận");
+        bookingRepo.save(bk);
+
+        String payload = String.join("|", "SMARTSKY", "TICKET", pnr, flight.getFlightNo(), cleanSeat, pax.getIdCard());
+        String sig = computeHmacSha256(payload);
+        String fullQrToken = payload + "|SIG:" + sig.substring(0, 24);
+
+        TicketQr tk = new TicketQr();
+        tk.setTicketId("TK-" + pnr);
+        tk.setBooking(bk);
+        tk.setQrPayload(fullQrToken);
+        tk.setHmacSig(sig);
+        tk.setCheckinStatus("Chờ Check-in");
+        TicketQr saved = ticketRepo.save(tk);
+
+        String msg = "Phát hành E-Ticket QR " + pnr + " (Ghế " + cleanSeat + ", chuyến " + flight.getFlightNo() + ") cho " + pax.getFullName();
+        kafkaStream.publish(KafkaTopicConfig.TOPIC_BOOKING_QR, pnr, msg);
+        auditRepo.save(new AuditLog(actor, "BOOKING_QR_ISSUED", msg));
+        return saved;
+    }
+
+    // UC-06: Quét xác thực mã QR tại Quầy / Cửa khởi hành (Kiểm tra chữ ký HMAC + One-Time Scan trên Redis)
+    @Transactional
+    public TicketQr verifyAndCheckinQr(QrCheckinRequest req, String actor) {
+        String raw = req.qrOrPnr().trim();
+        String pnr = raw;
+        String providedSigPrefix = null;
+
+        if (raw.startsWith("SMARTSKY|TICKET|")) {
+            String[] parts = raw.split("\\|");
+            if (parts.length < 6) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Định dạng chuỗi mã QR không hợp lệ!");
+            }
+            pnr = parts[2];
+            if (parts.length >= 7 && parts[6].startsWith("SIG:")) {
+                providedSigPrefix = parts[6].substring(4);
+            }
+        }
+
+        final String lookupPnr = pnr;
+        TicketQr tk = ticketRepo.findByBooking_PnrCodeIgnoreCase(lookupPnr)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Không tìm thấy vé điện tử ứng với mã QR / PNR: " + lookupPnr));
+
+        // Kiểm tra tính toàn vẹn chữ ký số HMAC-SHA256 (BR-01)
+        String corePayload = String.join("|", "SMARTSKY", "TICKET",
+                tk.getBooking().getPnrCode(),
+                tk.getBooking().getFlight().getFlightNo(),
+                tk.getBooking().getSeatNo(),
+                tk.getBooking().getPassenger().getIdCard());
+        String expectedSig = computeHmacSha256(corePayload);
+        if (!expectedSig.equals(tk.getHmacSig()) ||
+                (providedSigPrefix != null && !expectedSig.startsWith(providedSigPrefix))) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "CẢNH BÁO AN NINH (BR-01): Chữ ký số HMAC-SHA256 trên mã QR bị giả mạo!");
+        }
+
+        if ("Đã hủy".equalsIgnoreCase(tk.getCheckinStatus()) || "Đã hủy".equalsIgnoreCase(tk.getBooking().getStatus())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Vé " + tk.getBooking().getPnrCode() + " đã bị hủy trước đó, không thể Check-in!");
+        }
+
+        // Chống quét trùng lặp One-Time Scan (BR-02)
+        if ("Đã Check-in".equalsIgnoreCase(tk.getCheckinStatus()) || !redisLock.markQrUsedOnce(tk.getBooking().getPnrCode())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "CHẶN QUÉT LẶP (BR-02): Vé " + tk.getBooking().getPnrCode() + " đã được Check-in sử dụng trước đó!");
+        }
+
+        tk.setCheckinStatus("Đã Check-in");
+        tk.setCheckinTime(LocalDateTime.now());
+        TicketQr saved = ticketRepo.save(tk);
+
+        String msg = "Xác thực QR Check-in thành công vé " + tk.getBooking().getPnrCode() + " (" + tk.getBooking().getPassenger().getFullName() + ")";
+        kafkaStream.publish(KafkaTopicConfig.TOPIC_BOOKING_QR, tk.getBooking().getPnrCode(), msg);
+        auditRepo.save(new AuditLog(actor, "QR_CHECKIN_PASS", msg));
+        return saved;
+    }
+
+    // UC-05 Luồng thay thế: Hủy đặt chỗ & giải phóng khóa ghế Redis
+    @Transactional
+    public TicketQr cancelBooking(String pnrCode, String actor) {
+        TicketQr tk = ticketRepo.findByBooking_PnrCodeIgnoreCase(pnrCode.trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy đặt chỗ PNR: " + pnrCode));
+        Booking bk = tk.getBooking();
+        if ("Đã hủy".equalsIgnoreCase(bk.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Đặt chỗ " + bk.getPnrCode() + " đã được hủy trước đó!");
+        }
+        String originalSeat = bk.getSeatNo();
+        bk.setStatus("Đã hủy");
+        String freedSeat = "X" + (10000 + java.util.concurrent.ThreadLocalRandom.current().nextInt(89999));
+        bk.setSeatNo(freedSeat);
+        bookingRepo.save(bk);
+
+        tk.setCheckinStatus("Đã hủy");
+        TicketQr saved = ticketRepo.save(tk);
+
+        redisLock.releaseSeatLock(bk.getFlight().getFlightId(), originalSeat);
+        redisLock.releaseQrUsedOnce(bk.getPnrCode());
+
+        String msg = "Hủy đặt chỗ " + bk.getPnrCode() + " (giải phóng ghế " + originalSeat + " trên chuyến " + bk.getFlight().getFlightNo() + ")";
+        kafkaStream.publish(KafkaTopicConfig.TOPIC_BOOKING_QR, bk.getPnrCode(), msg);
+        auditRepo.save(new AuditLog(actor, "BOOKING_CANCEL", msg));
+        return saved;
+    }
+}
