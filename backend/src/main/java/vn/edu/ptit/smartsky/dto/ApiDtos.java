@@ -56,6 +56,27 @@ public class ApiDtos {
             @NotBlank String status
     ) {}
 
+    public record FlightGateRequest(
+            @NotBlank String gate
+    ) {}
+
+    public record AdminUserCreateRequest(
+            @NotBlank String username,
+            @NotBlank String fullName,
+            @NotBlank String role,
+            @NotBlank String password
+    ) {}
+
+    public record AdminUserDto(
+            Integer userId,
+            String username,
+            String fullName,
+            String role,
+            boolean active,
+            int failedAttempts,
+            String lockedUntil
+    ) {}
+
     public record AircraftCreateRequest(
             @NotBlank String aircraftId,
             @NotBlank String model,
@@ -75,7 +96,56 @@ public class ApiDtos {
             String phone,
             @NotNull Integer flightId,
             @NotBlank String seatNo,
-            @NotBlank String cabinClass
+            @NotBlank String cabinClass,
+            String tripType,
+            String ticketType,
+            String departureDate,
+            String returnDate,
+            Integer returnFlightId,
+            String returnSeatNo,
+            Integer extraBaggageKg,
+            String passengerTitle,
+            Integer adultCount,
+            Integer childCount,
+            Integer infantCount,
+            String promoCode
+    ) {
+        public BookingCreateRequest(
+                String fullName,
+                String idCard,
+                String email,
+                String phone,
+                Integer flightId,
+                String seatNo,
+                String cabinClass
+        ) {
+            this(fullName, idCard, email, phone, flightId, seatNo, cabinClass,
+                    null, null, null, null, null, null, null, null, null, null, null, null);
+        }
+    }
+
+    public record ChangeSeatRequest(
+            @NotBlank String seatNo
+    ) {}
+
+    public record RescheduleBookingRequest(
+            Integer flightId,
+            String departureDate,
+            String seatNo
+    ) {}
+
+    public record AddBaggageRequest(
+            @Min(5) @Max(40) int extraBaggageKg
+    ) {}
+
+    public record NotificationSettingRequest(
+            Boolean enableFlightAlerts,
+            Boolean enableBookingQr,
+            Boolean enableBaggageIot,
+            Boolean enableMaintenanceAi,
+            Boolean enableSystemSecurity,
+            Boolean emailDigest,
+            Boolean soundAlert
     ) {}
 
     public record QrCheckinRequest(

@@ -1,46 +1,8 @@
-export const QUICK_USERS = [
-  { username: 'admin', role: 'ADMIN', short: 'ADMIN · Công', initials: 'ĐC', title: 'Quản trị hệ thống' },
-  { username: 'occ', role: 'OCC', short: 'OCC · Huyền', initials: 'TH', title: 'Điều hành bay' },
-  { username: 'ground', role: 'GROUND', short: 'GROUND · Đào', initials: 'AĐ', title: 'Nhân viên Mặt đất' },
-  { username: 'mro', role: 'MRO', short: 'MRO · Khánh', initials: 'NK', title: 'Kỹ sư Bảo dưỡng' },
-  { username: 'pax', role: 'PASSENGER', short: 'PASSENGER · Sơn', initials: 'HS', title: 'Hành khách' },
-  { username: 'DEMO', role: 'DEMO', short: 'DEMO · Nhóm 8', initials: 'N8', title: 'Chế độ xem toàn hệ thống' }
-];
-
 export const ROLE_POLICIES = {
-  DEMO: {
-    role: 'DEMO',
-    label: 'Chế độ Demo (Nhóm 8)',
-    shortLabel: 'DEMO · Toàn quyền 11 phân hệ',
-    badgeClass: 'badge-indigo',
-    workspaceHint: 'Chế độ Demo toàn hệ thống: Mở toàn bộ 7 phân hệ & 10 Use Case để kiểm thử nhanh.',
-    allowedTabs: ['dashboard', 'operations', 'fleet', 'passengers', 'baggage_iot', 'maint_ai', 'reports'],
-    defaultTab: 'dashboard',
-    perms: {
-      viewAirportsRoutes: true,
-      manageAirportsRoutes: true,
-      createFlight: true,
-      cycleFlightStatus: true,
-      viewCrewSection: true,
-      assignCrew: true,
-      manageAircraft: true,
-      bookTicket: true,
-      checkinQr: true,
-      toggleIdPrivacy: true,
-      onlyOwnTickets: false,
-      manageBaggage: true,
-      viewBaggageSection: true,
-      viewIotSection: true,
-      controlIot: true,
-      runAiPredict: true,
-      scheduleMaint: true,
-      completeMaint: true
-    }
-  },
   ADMIN: {
     role: 'ADMIN',
     label: 'Quản trị hệ thống (ADMIN)',
-    shortLabel: 'ADMIN · Toàn quyền 11 phân hệ',
+    shortLabel: 'ADMIN · Quản trị Hệ thống',
     badgeClass: 'badge-blue',
     workspaceHint: 'Không gian Quản trị viên (ADMIN): Toàn quyền cấu hình Sân bay, Điều hành bay, Tổ bay, Vé QR, Hành lý/IoT, Bảo dưỡng & Thống kê.',
     allowedTabs: ['dashboard', 'operations', 'fleet', 'passengers', 'baggage_iot', 'maint_ai', 'reports'],
@@ -185,6 +147,18 @@ export const ROLE_POLICIES = {
 };
 
 export function getRolePolicy(session) {
-  const role = session?.role;
-  return ROLE_POLICIES[role] || ROLE_POLICIES.DEMO;
+  if (!session?.role) return null;
+  return ROLE_POLICIES[session.role] || null;
+}
+
+export function getInitials(fullName, role) {
+  const clean = (fullName || '').replace(/\s*\([^)]*\)\s*$/, '').trim();
+  if (clean) {
+    const parts = clean.split(/\s+/);
+    if (parts.length >= 2) {
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    }
+    return clean.slice(0, 2).toUpperCase();
+  }
+  return (role || 'SS').slice(0, 2).toUpperCase();
 }

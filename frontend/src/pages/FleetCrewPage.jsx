@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import { ClockIcon, FleetIcon, PlaneIcon, WrenchAiIcon } from '../components/Icons.jsx';
 
 export default function FleetCrewPage({
   aircrafts = [],
@@ -18,16 +19,22 @@ export default function FleetCrewPage({
   const [acSeats, setAcSeats] = useState(203);
   const [acLimit, setAcLimit] = useState(1500);
 
+  const stats = useMemo(() => {
+    const ready = aircrafts.filter((a) => a.status === 'Sẵn sàng').length;
+    const highHours = aircrafts.filter((a) => (a.flightHours ?? 0) >= 0.9 * (a.hourLimit || 1500)).length;
+    const onDuty = crew.filter((c) => c.status !== 'Đang nghỉ').length;
+    const nearLimit = crew.filter((c) => c.status === 'Sắp chạm trần').length;
+    return { ready, highHours, onDuty, nearLimit };
+  }, [aircrafts, crew]);
+
   async function handleAssignCrew(member) {
     if (flights.length === 0) {
       notify('Chưa có danh sách chuyến bay để phân công.', true);
       return;
     }
 
-    const chosenFlightId =
-      selectedFlightByCrew[member.crewId] || flights[0]?.flightId;
-    const targetFlight =
-      flights.find((f) => String(f.flightId) === String(chosenFlightId)) || flights[0];
+    const chosenFlightId = selectedFlightByCrew[member.crewId] || flights[0]?.flightId;
+    const targetFlight = flights.find((f) => String(f.flightId) === String(chosenFlightId)) || flights[0];
 
     try {
       const saved = await apiFetch('/crew/assign', {
@@ -71,20 +78,68 @@ export default function FleetCrewPage({
     }
   }
 
+  const avatarColor = (role) => {
+    if (role?.includes('Cơ trưởng')) return 'from-indigo-600 to-violet-500';
+    if (role?.includes('Cơ phó')) return 'from-sky-500 to-indigo-500';
+    if (role?.includes('trưởng')) return 'from-emerald-500 to-teal-500';
+    return 'from-amber-500 to-orange-500';
+  };
+
   return (
     <section className="space-y-5">
+      {/* Fleet & Crew Readiness Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-emerald-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-sm">
+            <PlaneIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Tàu bay sẵn sàng</div>
+            <div className="text-xl font-extrabold text-emerald-700">
+              {stats.ready}/{aircrafts.length} chiếc
+            </div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-amber-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm">
+            <WrenchAiIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Sắp tới kỳ bảo dưỡng</div>
+            <div className="text-xl font-extrabold text-amber-600">{stats.highHours} tàu (≥90%)</div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-indigo-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white flex items-center justify-center shadow-sm">
+            <FleetIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Tổ bay sẵn sàng trực</div>
+            <div className="text-xl font-extrabold text-[#1e2438]">
+              {stats.onDuty}/{crew.length} nhân sự
+            </div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-rose-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-pink-500 text-white flex items-center justify-center shadow-sm">
+            <ClockIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Sắp chạm trần FDP</div>
+            <div className="text-xl font-extrabold text-rose-600">{stats.nearLimit} người (≥90h)</div>
+          </div>
+        </div>
+      </div>
+
       {/* Aircraft Fleet Card */}
-      <div className="glass-card rounded-2xl p-5 space-y-3">
+      <div className="glass-card rounded-2xl p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-[#1e2438]">Quản lý Đội tàu bay (UC-04)</h2>
-            <p className="text-xs text-slate-500">Ngưỡng cảnh báo bảo dưỡng định kỳ: ≥ 90% của 1.500h</p>
+            <h2 className="text-[15px] font-bold text-[#1e2438]">Đội tàu bay khai thác</h2>
+            <p className="text-xs text-slate-500">Cảnh báo bảo dưỡng định kỳ tự động khi đạt ≥ 90% định mức giờ bay</p>
           </div>
           {perms.manageAircraft && (
-            <button
-              onClick={() => setShowAddAc((p) => !p)}
-              className="btn-primary px-3.5 py-1.5 text-xs"
-            >
+            <button onClick={() => setShowAddAc((p) => !p)} className="btn-primary px-3.5 py-1.5 text-xs">
               {showAddAc ? 'Đóng' : '+ Thêm tàu bay'}
             </button>
           )}
@@ -137,13 +192,13 @@ export default function FleetCrewPage({
 
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-left">
-            <thead className="bg-indigo-50/70 text-slate-600 uppercase">
+            <thead className="bg-gradient-to-r from-indigo-50 to-sky-50 text-slate-600 uppercase">
               <tr>
-                <th className="py-2.5 px-3 rounded-tl-lg">Số đăng ký</th>
+                <th className="py-2.5 px-3 rounded-tl-xl">Số đăng ký</th>
                 <th className="py-2.5 px-3">Dòng máy bay</th>
-                <th className="py-2.5 px-3">Sức chứa</th>
-                <th className="py-2.5 px-3">Giờ bay tích lũy</th>
-                <th className="py-2.5 px-3 rounded-tr-lg">Trạng thái</th>
+                <th className="py-2.5 px-3">Cấu hình ghế</th>
+                <th className="py-2.5 px-3">Chu kỳ giờ bay tích lũy</th>
+                <th className="py-2.5 px-3 rounded-tr-xl">Trạng thái</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-indigo-50">
@@ -152,29 +207,38 @@ export default function FleetCrewPage({
                 const hours = a.flightHours ?? 0;
                 const pct = Math.min(100, Math.round((hours / limit) * 100));
                 const stCls = a.status === 'Sẵn sàng' ? 'badge-green' : 'badge-red';
+                const barCls =
+                  pct >= 90
+                    ? 'bg-gradient-to-r from-amber-500 to-rose-500'
+                    : pct >= 70
+                    ? 'bg-gradient-to-r from-indigo-500 to-amber-500'
+                    : 'bg-gradient-to-r from-emerald-500 to-indigo-500';
 
                 return (
                   <tr key={a.aircraftId} className="hover:bg-indigo-50/40 transition">
-                    <td className="py-2.5 px-3 font-mono font-bold text-[#1e2438]">{a.aircraftId}</td>
-                    <td className="py-2.5 px-3 font-medium text-slate-700">{a.model}</td>
-                    <td className="py-2.5 px-3">{a.seatCapacity} ghế</td>
-                    <td className="py-2.5 px-3">
-                      <div className="flex items-center gap-2">
-                        <span className="w-24 font-mono">
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className="px-2.5 py-1 rounded-lg bg-slate-100 font-mono font-bold text-[#1e2438]">
+                        {a.aircraftId}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-semibold text-slate-800">{a.model}</td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className="badge badge-indigo">{a.seatCapacity} ghế</span>
+                    </td>
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-24 font-mono font-semibold text-slate-700">
                           {hours}/{limit}h
                         </span>
-                        <div className="w-24 bg-indigo-100 h-2 rounded-full overflow-hidden">
-                          <div
-                            className={`${pct >= 90 ? 'bg-amber-500' : 'bg-indigo-600'} h-2 rounded-full`}
-                            style={{ width: `${pct}%` }}
-                          />
+                        <div className="w-32 bg-indigo-100 h-2.5 rounded-full overflow-hidden">
+                          <div className={`${barCls} h-full rounded-full`} style={{ width: `${pct}%` }} />
                         </div>
-                        <span className={`text-[11px] font-semibold ${pct >= 90 ? 'text-amber-700' : 'text-slate-500'}`}>
+                        <span className={`text-[11px] font-bold ${pct >= 90 ? 'text-rose-600' : 'text-slate-600'}`}>
                           {pct}%
                         </span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <span className={`badge ${stCls}`}>{a.status}</span>
                     </td>
                   </tr>
@@ -189,28 +253,28 @@ export default function FleetCrewPage({
       {perms.viewCrewSection !== false ? (
         <>
           <div className="glass-card rounded-2xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-[#1e2438]">
-                  Quản lý Tổ bay – Phi công &amp; Tiếp viên (UC-04)
+                <h2 className="text-[15px] font-bold text-[#1e2438]">
+                  Tổ bay – Phi công &amp; Tiếp viên
                 </h2>
                 {!perms.assignCrew && (
-                  <span className="badge badge-slate">Chỉ xem (Phân công thuộc OCC/Admin)</span>
+                  <span className="badge badge-slate">Chỉ xem</span>
                 )}
               </div>
-              <span className="text-xs text-slate-500">Trần giờ bay an toàn FDP: tối đa 100 giờ/tháng</span>
+              <span className="badge badge-indigo">Trần giới hạn FDP: 100 giờ/tháng</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-indigo-50/70 text-slate-600 uppercase">
+                <thead className="bg-gradient-to-r from-indigo-50 to-sky-50 text-slate-600 uppercase">
                   <tr>
-                    <th className="py-2.5 px-3 rounded-tl-lg">Mã bằng lái</th>
-                    <th className="py-2.5 px-3">Họ và tên</th>
+                    <th className="py-2.5 px-3 rounded-tl-xl">Nhân sự</th>
+                    <th className="py-2.5 px-3">Chứng chỉ</th>
                     <th className="py-2.5 px-3">Chức danh</th>
                     <th className="py-2.5 px-3">Giờ bay tháng</th>
                     <th className="py-2.5 px-3">Chuyến gần nhất</th>
                     <th className="py-2.5 px-3">Trạng thái</th>
-                    {perms.assignCrew && <th className="py-2.5 px-3 rounded-tr-lg">Phân công chuyến</th>}
+                    {perms.assignCrew && <th className="py-2.5 px-3 rounded-tr-xl">Phân công chuyến</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-indigo-50">
@@ -224,32 +288,43 @@ export default function FleetCrewPage({
                         ? 'badge-amber'
                         : c.status === 'Đang nghỉ'
                         ? 'badge-slate'
-                        : 'badge-blue';
+                        : 'badge-green';
                     const selectedFid =
                       selectedFlightByCrew[c.crewId] || (flights[0]?.flightId ? String(flights[0].flightId) : '');
+                    const words = (c.fullName || '').trim().split(/\s+/);
+                    const ini = words.length >= 2 ? (words[words.length - 2][0] + words[words.length - 1][0]).toUpperCase() : 'TV';
 
                     return (
                       <tr key={c.crewId} className="hover:bg-indigo-50/40 transition">
-                        <td className="py-2.5 px-3 font-mono text-slate-500">{c.licenseNo}</td>
-                        <td className="py-2.5 px-3 font-semibold text-[#1e2438]">{c.fullName}</td>
-                        <td className="py-2.5 px-3">{c.role}</td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-2.5">
+                            <span className={`w-8 h-8 rounded-full bg-gradient-to-br ${avatarColor(c.role)} text-white text-[10.5px] font-bold flex items-center justify-center flex-shrink-0`}>
+                              {ini}
+                            </span>
+                            <span className="font-bold text-[#1e2438]">{c.fullName}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{c.licenseNo}</td>
+                        <td className="py-3 px-3 whitespace-nowrap font-medium text-slate-700">{c.role}</td>
+                        <td className="py-3 px-3">
                           <div className="flex items-center gap-2">
-                            <span className="font-mono w-20">{hours} / 100h</span>
-                            <div className="w-16 bg-indigo-100 h-1.5 rounded-full overflow-hidden">
+                            <span className="font-mono font-semibold w-20">{hours} / 100h</span>
+                            <div className="w-20 bg-indigo-100 h-2 rounded-full overflow-hidden">
                               <div
-                                className={`${hours >= 90 ? 'bg-amber-500' : 'bg-emerald-500'} h-1.5 rounded-full`}
+                                className={`${hours >= 90 ? 'bg-amber-500' : 'bg-emerald-500'} h-full rounded-full`}
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-bold text-indigo-700">{latestFlight}</td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className="font-bold text-indigo-700">{latestFlight}</span>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <span className={`badge ${cls}`}>{c.status}</span>
                         </td>
                         {perms.assignCrew && (
-                          <td className="py-2.5 px-3">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <select
                                 value={selectedFid}
@@ -269,7 +344,7 @@ export default function FleetCrewPage({
                               </select>
                               <button
                                 onClick={() => handleAssignCrew(c)}
-                                className="btn-primary px-2.5 py-1 text-xs whitespace-nowrap"
+                                className="btn-primary px-3 py-1 text-xs whitespace-nowrap"
                               >
                                 Gán
                               </button>
@@ -285,16 +360,16 @@ export default function FleetCrewPage({
           </div>
 
           <div className="glass-card rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-[#1e2438] mb-3">Lịch sử Phân công Tổ bay theo chuyến</h2>
+            <h2 className="text-[15px] font-bold text-[#1e2438] mb-3">Nhật ký Phân công Tổ bay</h2>
             <div className="overflow-x-auto max-h-56">
               <table className="w-full text-xs text-left">
                 <thead className="bg-indigo-50/70 text-slate-600 uppercase">
                   <tr>
-                    <th className="py-2.5 px-3 rounded-tl-lg">Mã PC</th>
+                    <th className="py-2.5 px-3 rounded-tl-xl">Mã PC</th>
                     <th className="py-2.5 px-3">Chuyến bay</th>
                     <th className="py-2.5 px-3">Nhân sự</th>
                     <th className="py-2.5 px-3">Vai trò</th>
-                    <th className="py-2.5 px-3 rounded-tr-lg">Thời lượng ca trực</th>
+                    <th className="py-2.5 px-3 rounded-tr-xl">Ca trực</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-indigo-50">
@@ -322,9 +397,9 @@ export default function FleetCrewPage({
           </div>
         </>
       ) : (
-        <div className="glass-card rounded-2xl p-4 text-xs flex items-center justify-between gap-3 border-indigo-200">
+        <div className="glass-card rounded-2xl p-4 text-xs flex items-center justify-between gap-3 border-l-4 border-l-rose-500">
           <div className="text-slate-700">
-            <strong className="text-indigo-800">Chế độ Kỹ sư Bảo dưỡng (MRO):</strong> Tập trung theo dõi giờ bay tích lũy đội tàu bay (ngưỡng ≥ 90% của 1.500h) để lập phiếu A/C-Check.
+            <strong className="text-indigo-800">Không gian Kỹ sư Bảo dưỡng (MRO):</strong> Tập trung giám sát giờ bay tích lũy đội tàu bay để lập phiếu A/C-Check kịp thời.
           </div>
           <span className="badge badge-red flex-shrink-0">MRO · Giám sát Tàu bay</span>
         </div>

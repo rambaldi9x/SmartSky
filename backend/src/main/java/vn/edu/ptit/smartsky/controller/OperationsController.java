@@ -70,6 +70,12 @@ public class OperationsController {
         return service.updateFlightStatus(flightId, req.status(), auth != null ? auth.getName() : "occ");
     }
 
+    @PatchMapping("/flights/{flightId}/gate")
+    @PreAuthorize("hasAnyRole('ADMIN','OCC','GROUND')")
+    public Flight updateFlightGate(@PathVariable Integer flightId, @Valid @RequestBody FlightGateRequest req, Authentication auth) {
+        return service.updateFlightGate(flightId, req.gate(), auth != null ? auth.getName() : "occ");
+    }
+
     @GetMapping("/aircrafts")
     public List<Aircraft> getAircrafts() { return service.getAllAircrafts(); }
 

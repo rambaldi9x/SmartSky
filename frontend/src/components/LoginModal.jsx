@@ -1,18 +1,11 @@
 import React, { useState } from 'react';
 import { apiFetch, saveSession } from '../api/client.js';
 
-const DEMO_ACCOUNTS = [
-  { user: 'admin', role: 'ADMIN', label: 'Điền Văn Công (K25DTCN420 · ADMIN – Toàn quyền)' },
-  { user: 'occ', role: 'OCC', label: 'Phạm Thị Thanh Huyền (B25DTVT005 · OCC – Điều hành bay)' },
-  { user: 'ground', role: 'GROUND', label: 'Nguyễn Thị Anh Đào (K25DTCN425 · GROUND – Mặt đất/QR)' },
-  { user: 'mro', role: 'MRO', label: 'Nguyễn Khánh (K25DTCN444 · MRO – Kỹ sư bảo dưỡng)' },
-  { user: 'pax', role: 'PASSENGER', label: 'Cao Hồng Sơn (B25DTCN054 · PASSENGER – Hành khách)' }
-];
-
 export default function LoginModal({ onLoginSuccess, onClose }) {
   const [mode, setMode] = useState('login');
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('SmartSky@2026');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -25,12 +18,12 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
     try {
       const data = await apiFetch('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify({ username: username.trim(), password })
       });
       saveSession(data);
       onLoginSuccess(data);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Thông tin đăng nhập không chính xác.');
     } finally {
       setLoading(false);
     }
@@ -44,28 +37,33 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
     try {
       const data = await apiFetch('/auth/recover', {
         method: 'POST',
-        body: JSON.stringify({ username })
+        body: JSON.stringify({ username: username.trim() })
       });
-      setSuccessMsg(data.message);
-      setPassword('SmartSky@2026');
+      setSuccessMsg(data.message || 'Đã xử lý yêu cầu mở khóa tài khoản.');
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Không thể khôi phục tài khoản.');
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white/95 backdrop-blur-xl rounded-3xl max-w-md w-full p-6 shadow-2xl border border-indigo-100">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white/95 backdrop-blur-xl rounded-3xl max-w-md w-full p-6 shadow-2xl border border-indigo-100"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-start justify-between mb-4">
           <div>
             <span className="badge badge-indigo mb-2">Bảo mật ATTT Cấp độ 3 · JWT</span>
             <h2 className="text-lg font-bold text-[#1e2438]">
-              {mode === 'login' ? 'Đăng nhập Phân quyền RBAC (UC-01)' : 'Khôi phục Mật khẩu & Mở khóa (UC-01 A1)'}
+              {mode === 'login' ? 'Đổi tài khoản làm việc' : 'Khôi phục Mật khẩu & Mở khóa'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Phiên JWT 30 phút · Khóa 15 phút nếu sai mật khẩu 5 lần liên tiếp
+              Phiên JWT 30 phút · Khóa 15 phút nếu nhập sai 5 lần liên tiếp
             </p>
           </div>
           {onClose && (
@@ -81,45 +79,37 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
         {mode === 'login' ? (
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Chọn nhanh tài khoản mẫu (5 vai trò RBAC)
-              </label>
-              <select
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Tên đăng nhập</label>
+              <input
+                type="text"
+                autoComplete="username"
                 value={username}
-                onChange={(e) => {
-                  setUsername(e.target.value);
-                  setPassword('SmartSky@2026');
-                  setError('');
-                }}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Nhập tên đăng nhập"
                 className="input-glass"
-              >
-                {DEMO_ACCOUNTS.map((a) => (
-                  <option key={a.user} value={a.user}>
-                    {a.label}
-                  </option>
-                ))}
-              </select>
+                required
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tên đăng nhập</label>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Mật khẩu</label>
+              <div className="relative">
                 <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="input-glass"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Mật khẩu</label>
-                <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="input-glass"
+                  placeholder="Nhập mật khẩu"
+                  className="input-glass pr-14"
                   required
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((p) => !p)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-indigo-600"
+                >
+                  {showPassword ? 'Ẩn' : 'Hiện'}
+                </button>
               </div>
             </div>
 
@@ -129,12 +119,8 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full btn-primary text-sm py-2.5"
-            >
-              {loading ? 'Đang xác thực JWT...' : 'Đăng nhập vào Hệ thống SmartSky'}
+            <button type="submit" disabled={loading} className="w-full btn-primary text-sm py-2.5">
+              {loading ? 'Đang xác thực JWT...' : 'Đăng nhập'}
             </button>
 
             <div className="flex items-center justify-between text-xs pt-1">
@@ -149,7 +135,6 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
               >
                 Quên mật khẩu / Mở khóa?
               </button>
-              <span className="text-slate-400">Mật khẩu mẫu: SmartSky@2026</span>
             </div>
           </form>
         ) : (
@@ -161,7 +146,7 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
               <input
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="VD: admin, occ, ground, mro, pax"
+                placeholder="Nhập tên đăng nhập"
                 className="input-glass"
                 required
               />
@@ -183,7 +168,7 @@ export default function LoginModal({ onLoginSuccess, onClose }) {
               disabled={loading}
               className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm py-2.5 rounded-xl transition"
             >
-              {loading ? 'Đang xử lý...' : 'Xác nhận Khôi phục & Mở khóa'}
+              {loading ? 'Đang xử lý...' : 'Xác nhận Mở khóa & Khôi phục'}
             </button>
 
             <div className="text-center pt-1">

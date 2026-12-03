@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { apiFetch, clearSession, getStoredSession, saveSession } from './api/client.js';
-import { getRolePolicy, QUICK_USERS, ROLE_POLICIES } from './utils/rbac.js';
+import { apiFetch, clearSession, getStoredSession } from './api/client.js';
+import { getInitials, getRolePolicy, ROLE_POLICIES } from './utils/rbac.js';
 import Sidebar from './components/Sidebar.jsx';
+import LoginPage from './components/LoginPage.jsx';
 import LoginModal from './components/LoginModal.jsx';
+import NotificationSettingsModal from './components/NotificationSettingsModal.jsx';
 import QrTicketModal from './components/QrTicketModal.jsx';
 import GlobalSearchModal from './components/GlobalSearchModal.jsx';
 import { BellIcon, SearchIcon } from './components/Icons.jsx';
@@ -21,29 +23,51 @@ const TAB_META = {
   ],
   operations: [
     'Sân bay, Đường bay & Lịch bay',
-    'Quản lý danh mục cảng hàng không chuẩn IATA, mạng đường bay và điều phối lịch bay'
+    'Quản lý mạng cảng hàng không chuẩn IATA, đường bay và điều phối lịch bay thời gian thực'
   ],
   fleet: [
     'Đội tàu bay & Tổ bay',
-    'Theo dõi giờ bay tích lũy đội tàu bay và phân công phi công, tiếp viên (FDP ≤ 100h)'
+    'Theo dõi giờ bay tích lũy đội tàu bay và phân công phi công, tiếp viên theo chuẩn an toàn'
   ],
   passengers: [
     'Hành khách, Đặt chỗ & Vé QR',
-    'Đặt vé trực tuyến khóa ghế Redis, sinh mã QR HMAC-SHA256 và quét Check-in tức thời'
+    'Đặt vé trực tuyến giữ chỗ theo thời gian thực, cấp thẻ lên tàu QR và làm thủ tục nhanh'
   ],
   baggage_iot: [
     'Hành lý & Dịch vụ Mặt đất IoT',
-    'Theo dõi hành trình kiện hành lý RFID 4 chặng và luồng cảm biến IoT thời gian thực'
+    'Theo dõi hành trình kiện hành lý RFID 4 chặng và luồng cảm biến sân đỗ thời gian thực'
   ],
   maint_ai: [
     'Bảo dưỡng & AI Dự báo',
-    'Lập lịch bảo dưỡng A/C-Check tự động khóa tàu bay và mô hình Hybrid AI dự báo trễ chuyến'
+    'Lập lịch bảo dưỡng kỹ thuật tự động khóa tàu bay và AI dự báo nguy cơ trễ chuyến'
   ],
   reports: [
     'Báo cáo & Thống kê vận hành',
-    'Tổng hợp hiệu quả khai thác, phân tích hạng vé và nhật ký giám sát ATTT Cấp độ 3'
+    'Tổng hợp hiệu quả khai thác, cơ cấu doanh thu và nhật ký kiểm toán hệ thống'
   ]
 };
+
+function getTabMeta(tab, role) {
+  if (tab === 'operations' && role === 'PASSENGER') {
+    return [
+      'Lịch bay & Cửa khởi hành',
+      'Tra cứu lịch trình chuyến bay, giờ cất/hạ cánh và cửa khởi hành theo thời gian thực'
+    ];
+  }
+  if (tab === 'operations' && role === 'GROUND') {
+    return [
+      'Điều phối Lịch bay & Cửa khởi hành',
+      'Theo dõi lịch bay hiện hành và cập nhật trạng thái lên tàu tại cửa khởi hành'
+    ];
+  }
+  if (tab === 'passengers' && role === 'PASSENGER') {
+    return [
+      'Đặt vé & Thẻ lên tàu QR',
+      'Đặt vé trực tuyến, chọn ghế theo sơ đồ khoang và sử dụng thẻ lên tàu điện tử'
+    ];
+  }
+  return TAB_META[tab] || TAB_META.dashboard;
+}
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -54,6 +78,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState(() => {
     const param = new URLSearchParams(window.location.search).get('tab');
     const initialPolicy = getRolePolicy(getStoredSession());
+    if (!initialPolicy) return 'dashboard';
     if (param && initialPolicy.allowedTabs.includes(param)) return param;
     return initialPolicy.defaultTab;
   });
@@ -61,7 +86,9 @@ export default function App() {
   const [showLogin, setShowLogin] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [showNotifSettings, setShowNotifSettings] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [notifFeed, setNotifFeed] = useState({ unreadCount: 0, settings: null, items: [] });
 
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [toast, setToast] = useState(null);
@@ -74,7 +101,6 @@ export default function App() {
   const [flights, setFlights] = useState([]);
   const [crew, setCrew] = useState([]);
   const [assignments, setAssignments] = useState([]);
-  const [passengers, setPassengers] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [baggages, setBaggages] = useState([]);
   const [iotState, setIotState] = useState({ running: true, sensors: [] });
@@ -82,7 +108,7 @@ export default function App() {
   const [aiLogs, setAiLogs] = useState([]);
 
   const [activityLogs, setActivityLogs] = useState([
-    'Hệ thống SmartSky khởi chạy Full-Stack với 11 phân hệ nghiệp vụ & 10 Use Case.'
+    'Phiên làm việc JWT SmartSky đã sẵn sàng.'
   ]);
 
   const toastTimerRef = useRef(null);
@@ -99,13 +125,13 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!policy.allowedTabs.includes(activeTab)) {
+    if (policy && !policy.allowedTabs.includes(activeTab)) {
       setActiveTab(policy.defaultTab);
     }
   }, [policy, activeTab]);
 
-  // Ctrl + K global search shortcut
   useEffect(() => {
+    if (!session) return undefined;
     const onKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -118,14 +144,15 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [session]);
 
   const loadAllData = useCallback(async () => {
+    if (!session) return;
     try {
       const [
         sumData, apData, rtData, acData, flData,
-        crData, asgData, paxData, tkData, bagData,
-        iotData, mroData, aiData
+        crData, asgData, tkData, bagData,
+        iotData, mroData, aiData, notifData
       ] = await Promise.all([
         apiFetch('/analytics/dashboard'),
         apiFetch('/airports'),
@@ -134,12 +161,12 @@ export default function App() {
         apiFetch('/flights'),
         apiFetch('/crew'),
         apiFetch('/crew/assignments'),
-        apiFetch('/passengers'),
         apiFetch('/tickets'),
         apiFetch('/baggage'),
         apiFetch('/iot/sensors'),
         apiFetch('/maintenance'),
-        apiFetch('/ai/logs')
+        apiFetch('/ai/logs'),
+        apiFetch('/notifications/me').catch(() => ({ unreadCount: 0, settings: null, items: [] }))
       ]);
 
       setBackendOnline(true);
@@ -150,37 +177,64 @@ export default function App() {
       setFlights(flData);
       setCrew(crData);
       setAssignments(asgData);
-      setPassengers(paxData);
       setTickets(tkData);
       setBaggages(bagData);
       setIotState(iotData);
       setMaintenance(mroData);
       setAiLogs(aiData);
+      if (notifData) setNotifFeed(notifData);
     } catch {
       setBackendOnline(false);
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
-    loadAllData();
-  }, [loadAllData]);
+    if (session) {
+      loadAllData();
+    }
+  }, [session, loadAllData]);
 
   useEffect(() => {
+    if (!session) return undefined;
     const timer = setInterval(async () => {
       try {
-        const [sumData, iotData] = await Promise.all([
+        const [sumData, iotData, notifData] = await Promise.all([
           apiFetch('/analytics/dashboard'),
-          apiFetch('/iot/sensors')
+          apiFetch('/iot/sensors'),
+          apiFetch('/notifications/me').catch(() => null)
         ]);
         setBackendOnline(true);
         setSummary(sumData);
         setIotState(iotData);
+        if (notifData) setNotifFeed(notifData);
       } catch {
         setBackendOnline(false);
       }
     }, 2500);
     return () => clearInterval(timer);
-  }, []);
+  }, [session]);
+
+  async function handleSaveNotifSettings(newSettings) {
+    try {
+      const updated = await apiFetch('/notifications/settings', {
+        method: 'PUT',
+        body: JSON.stringify(newSettings)
+      });
+      setNotifFeed(updated);
+      notify(`Đã lưu cài đặt thông báo riêng cho tài khoản @${session?.username}!`);
+    } catch (err) {
+      notify(err.message || 'Lỗi lưu cài đặt thông báo', true);
+    }
+  }
+
+  async function handleMarkAllNotifRead() {
+    try {
+      const updated = await apiFetch('/notifications/read-all', { method: 'POST' });
+      setNotifFeed(updated);
+    } catch {
+      // ignore read-all error
+    }
+  }
 
   useEffect(() => {
     if (!session) return undefined;
@@ -190,9 +244,7 @@ export default function App() {
       idleTimer = setTimeout(() => {
         clearSession();
         setSession(null);
-        setActiveTab(ROLE_POLICIES.DEMO.defaultTab);
         notify('Phiên làm việc JWT đã hết hạn sau 30 phút không thao tác (UC-01 A2).', true);
-        addLog('Phiên JWT tự động đăng xuất do hết 30 phút không tương tác.');
       }, IDLE_TIMEOUT_MS);
     };
     const events = ['mousemove', 'keydown', 'click', 'scroll'];
@@ -202,10 +254,10 @@ export default function App() {
       clearTimeout(idleTimer);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
-  }, [session, notify, addLog]);
+  }, [session, notify]);
 
   async function handleToggleIot() {
-    if (!policy.perms.controlIot) {
+    if (!policy?.perms.controlIot) {
       notify('Vai trò hiện tại không có quyền điều khiển cảm biến IoT.', true);
       return;
     }
@@ -245,51 +297,49 @@ export default function App() {
     setSession(null);
     setSelectedTicket(null);
     setShowProfileMenu(false);
-    setActiveTab(ROLE_POLICIES.DEMO.defaultTab);
-    notify('Đã đăng xuất phiên JWT. Hệ thống trở về chế độ Demo.');
-    addLog('Người dùng đăng xuất phiên làm việc JWT.');
+    setShowNotifMenu(false);
+    setShowSearch(false);
   }
 
-  const [switchingRole, setSwitchingRole] = useState(false);
-
-  async function handleQuickSwitchUser(username) {
-    if (switchingRole) return;
-    if (username === 'DEMO') {
-      handleLogout();
-      return;
-    }
-    if (session?.username === username) {
-      setShowProfileMenu(false);
-      return;
-    }
-
-    setSwitchingRole(true);
-    try {
-      const data = await apiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ username, password: 'SmartSky@2026' })
-      });
-      saveSession(data);
-      setSession(data);
-      setSelectedTicket(null);
-      setShowProfileMenu(false);
-      const nextPolicy = ROLE_POLICIES[data.role] || ROLE_POLICIES.DEMO;
-      setActiveTab(nextPolicy.defaultTab);
-      notify(`Đã chuyển sang ${data.fullName} · Giao diện ${data.role}!`);
-      addLog(`Chuyển nhanh phiên RBAC sang ${data.username} (${data.role}).`);
-      await loadAllData();
-    } catch (err) {
-      notify(err.message || 'Không thể chuyển vai trò. Vui lòng đăng nhập lại.', true);
-      setShowLogin(true);
-    } finally {
-      setSwitchingRole(false);
-    }
+  function handleAuthenticated(data) {
+    setSession(data);
+    setShowLogin(false);
+    setSelectedTicket(null);
+    setShowProfileMenu(false);
+    const nextPolicy = ROLE_POLICIES[data.role] || ROLE_POLICIES.PASSENGER;
+    setActiveTab(nextPolicy.defaultTab);
+    notify(`Xin chào ${data.fullName} · Đã kích hoạt phân hệ theo quyền ${data.role}!`);
+    addLog(`Đăng nhập thành công tài khoản ${data.username} (${data.role}).`);
   }
 
-  const currentMeta = TAB_META[activeTab] || TAB_META[policy.defaultTab];
-  const currentQuickUser = QUICK_USERS.find((u) => u.role === (session?.role || 'DEMO')) || QUICK_USERS[5];
-  const displayName = session?.fullName?.replace(/\s*\([^)]*\)\s*$/, '') || 'Nhóm 8';
-  const unreadCount = summary?.activeAlerts || 0;
+  // Gate entire workspace behind real JWT authentication when not logged in
+  if (!session || !policy) {
+    return (
+      <>
+        <LoginPage onLoginSuccess={handleAuthenticated} />
+        {toast && (
+          <div
+            className={`fixed bottom-5 right-5 z-50 max-w-md text-xs font-medium px-4 py-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-3 ${
+              toast.isError
+                ? 'bg-rose-700 text-white border-rose-800'
+                : 'bg-[#1e2438] text-white border-indigo-900'
+            }`}
+          >
+            <span>{toast.msg}</span>
+            <button onClick={() => setToast(null)} className="text-slate-300 hover:text-white font-bold text-base leading-none">
+              ×
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const currentMeta = getTabMeta(activeTab, session.role);
+  const displayName = session.fullName?.replace(/\s*\([^)]*\)\s*$/, '') || session.username;
+  const initials = getInitials(session.fullName, session.role);
+  const unreadCount = notifFeed?.unreadCount ?? 0;
+  const userNotifItems = notifFeed?.items || [];
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row text-[#1e2438]">
@@ -298,11 +348,9 @@ export default function App() {
         setActiveTab={setActiveTab}
         session={session}
         backendOnline={backendOnline}
-        onOpenLogin={() => setShowLogin(true)}
       />
 
       <main className="flex-1 flex flex-col min-w-0 relative overflow-x-clip">
-        {/* Atmospheric Hero Sky & Illustrated Airplane Backdrop (visible gently across top area matching mockup) */}
         <div className="relative">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-56 overflow-hidden">
             <div
@@ -312,7 +360,6 @@ export default function App() {
                   'linear-gradient(125deg, rgba(226, 236, 255, 0.72) 0%, rgba(208, 224, 255, 0.45) 50%, rgba(196, 214, 255, 0.2) 100%)'
               }}
             />
-            {/* Illustrated Modern Commercial Jet SVG upper-right matching mockup */}
             {activeTab === 'dashboard' && (
               <svg
                 className="hidden md:block absolute -top-2 right-0 w-[440px] h-[200px] opacity-90"
@@ -330,32 +377,22 @@ export default function App() {
                     <stop offset="100%" stopColor="#818cf8" />
                   </linearGradient>
                 </defs>
-                {/* Soft clouds */}
                 <path d="M180 140c25-18 60-20 92-8 25-22 68-22 102-4 22-14 58-10 86 6v66H150l30-60z" fill="#ffffff" opacity="0.52" />
-                {/* Fuselage nose pointing lower-left/left-center cleanly */}
                 <path d="M98 76 C 145 78, 250 104, 390 124 L 408 112 L 424 114 L 395 142 C 285 138, 160 116, 102 92 C 91 88, 89 76, 98 76 Z" fill="url(#planeBody)" />
-                {/* Tail Fin */}
                 <path d="M352 118 L 394 42 L 424 44 L 392 126 Z" fill="url(#tailWing)" />
-                {/* Left Wing swept forward-back */}
                 <path d="M214 102 L 106 164 L 138 172 L 260 114 Z" fill="#cbd5e1" opacity="0.92" />
                 <path d="M214 102 L 106 164 L 120 166 L 238 106 Z" fill="#f8fafc" />
-                {/* Far Wing */}
                 <path d="M254 104 L 320 68 L 342 71 L 284 109 Z" fill="#dbeafe" />
-                {/* Jet Engine */}
                 <ellipse cx="190" cy="144" rx="14" ry="9" fill="#64748b" />
                 <rect x="184" y="135" width="32" height="18" rx="8" fill="#e2e8f0" />
-                {/* Windows strip */}
                 <path d="M126 84 L 336 122" stroke="#475569" strokeWidth="2.4" strokeDasharray="3.5 3.5" opacity="0.7" />
-                {/* Cockpit */}
                 <path d="M104 79 L 116 80 L 114 85 L 102 83 Z" fill="#334155" opacity="0.8" />
               </svg>
             )}
           </div>
 
-          {/* Top Navigation Bar + Greeting Hero */}
           <div className="relative z-20 px-5 lg:px-7 pt-4 pb-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              {/* Left subtle telemetry status */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`badge ${policy.badgeClass}`} data-testid="active-role-badge">
                   {policy.shortLabel}
@@ -366,7 +403,6 @@ export default function App() {
                     className={`badge cursor-pointer transition ${
                       iotState.running ? 'badge-green hover:bg-emerald-200' : 'badge-slate hover:bg-slate-200'
                     }`}
-                    title="Nhấn để Bật / Tạm dừng mô phỏng IoT 2,5s"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${iotState.running ? 'bg-emerald-500 live-dot' : 'bg-slate-400'}`} />
                     IoT Live: {iotState.running ? 'Đang chạy' : 'Tắt'}
@@ -374,7 +410,6 @@ export default function App() {
                 )}
               </div>
 
-              {/* Right Global Search Pill + Notification Bell + Avatar Dropdown matching mockup */}
               <div className="flex items-center gap-2.5 ml-auto">
                 <button
                   type="button"
@@ -390,7 +425,6 @@ export default function App() {
                   </kbd>
                 </button>
 
-                {/* Notification Bell */}
                 <div className="relative">
                   <button
                     type="button"
@@ -408,27 +442,72 @@ export default function App() {
                   </button>
 
                   {showNotifMenu && (
-                    <div className="absolute right-0 mt-2 w-80 bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-indigo-100 p-3 z-50 text-xs">
-                      <div className="flex items-center justify-between pb-2 mb-2 border-b border-indigo-50">
-                        <span className="font-bold text-[#1e2438]">Cảnh báo &amp; Sự kiện mới</span>
-                        <span className="badge badge-indigo">{unreadCount} cảnh báo</span>
+                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-indigo-100 p-3.5 z-50 text-xs space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-indigo-50">
+                        <div>
+                          <div className="font-bold text-[#1e2438]">Thông báo của @{session.username}</div>
+                          <div className="text-[10.5px] text-slate-400">Lọc theo cài đặt tài khoản</div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={handleMarkAllNotifRead}
+                              className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[10.5px] transition"
+                            >
+                              Đã đọc ({unreadCount})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowNotifMenu(false);
+                              setShowNotifSettings(true);
+                            }}
+                            className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-[10.5px] transition"
+                          >
+                            Cài đặt
+                          </button>
+                        </div>
                       </div>
-                      <div className="max-h-60 overflow-y-auto divide-y divide-indigo-50">
-                        {(summary?.recentEvents || []).slice(0, 6).map((ev, i) => (
-                          <div key={i} className="py-2 space-y-0.5">
-                            <div className="flex items-center justify-between text-[10.5px] text-slate-400">
-                              <span className="font-bold text-indigo-600">{ev.topic}</span>
-                              <span>{ev.time}</span>
+                      <div className="max-h-64 overflow-y-auto divide-y divide-indigo-50">
+                        {userNotifItems.slice(0, 8).map((ev, i) => (
+                          <div key={ev.id || i} className="py-2 space-y-0.5 flex items-start gap-2">
+                            <span
+                              className={`w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ${
+                                ev.unread ? 'bg-indigo-600' : 'bg-slate-200'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between text-[10.5px] text-slate-400">
+                                <span className="font-bold text-indigo-600">{ev.topic}</span>
+                                <span>{ev.time}</span>
+                              </div>
+                              <div className="text-slate-700 leading-snug">{ev.message}</div>
                             </div>
-                            <div className="text-slate-700 leading-snug">{ev.message}</div>
                           </div>
                         ))}
+                        {userNotifItems.length === 0 && (
+                          <div className="py-5 text-center text-slate-400">
+                            Chưa có thông báo nào phù hợp với bộ lọc tài khoản của bạn.
+                          </div>
+                        )}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowNotifMenu(false);
+                          setShowNotifSettings(true);
+                        }}
+                        className="w-full py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] transition"
+                      >
+                        Tùy chỉnh loại thông báo nhận tới
+                      </button>
                     </div>
                   )}
                 </div>
 
-                {/* Avatar Dropdown & 1-click Role Switcher */}
+                {/* Clean Authenticated User Menu (NO quick-switch / NO displayed credentials) */}
                 <div className="relative">
                   <button
                     type="button"
@@ -439,68 +518,47 @@ export default function App() {
                     className="flex items-center gap-1.5 bg-white/85 hover:bg-white border border-white shadow-sm rounded-full pl-1 pr-2.5 py-1 transition"
                   >
                     <span className="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-600 to-violet-500 text-white text-[11px] font-bold flex items-center justify-center">
-                      {currentQuickUser.initials}
+                      {initials}
                     </span>
                     <span className="text-xs text-slate-500 font-bold">▾</span>
                   </button>
 
                   {showProfileMenu && (
-                    <div
-                      className="absolute right-0 mt-2 w-72 bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-indigo-100 p-3 z-50 text-xs space-y-2.5"
-                      data-testid="quick-role-switcher"
-                    >
-                      <div className="pb-2 border-b border-indigo-50">
+                    <div className="absolute right-0 mt-2 w-64 bg-white/95 backdrop-blur-xl rounded-2xl shadow-xl border border-indigo-100 p-3.5 z-50 text-xs space-y-3">
+                      <div className="pb-2.5 border-b border-indigo-50 space-y-1">
                         <div className="font-bold text-[#1e2438] text-sm">{displayName}</div>
-                        <div className="text-[11px] text-slate-500">{policy.label}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">@{session.username}</div>
+                        <span className={`badge ${policy.badgeClass}`}>{policy.label}</span>
                       </div>
 
-                      <div>
-                        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                          Chuyển nhanh vai trò RBAC
-                        </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {QUICK_USERS.map((u) => {
-                            const isCurrent = (session?.role || 'DEMO') === u.role;
-                            return (
-                              <button
-                                key={u.role}
-                                type="button"
-                                data-quick-role={u.role}
-                                disabled={switchingRole}
-                                onClick={() => handleQuickSwitchUser(u.username)}
-                                className={`px-2.5 py-1.5 rounded-xl font-semibold text-[11px] text-left border transition truncate ${
-                                  isCurrent
-                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                    : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 border-slate-200'
-                                }`}
-                              >
-                                {u.short}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div className="pt-1 border-t border-indigo-50 flex gap-2">
+                      <div className="flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowProfileMenu(false);
+                            setShowNotifSettings(true);
+                          }}
+                          className="w-full py-2 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-left transition"
+                        >
+                          Cài đặt thông báo cá nhân
+                        </button>
                         <button
                           type="button"
                           onClick={() => {
                             setShowProfileMenu(false);
                             setShowLogin(true);
                           }}
-                          className="flex-1 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition"
+                          className="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-left transition"
                         >
-                          Đăng nhập JWT
+                          Đổi tài khoản làm việc
                         </button>
-                        {session && (
-                          <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold transition"
-                          >
-                            Đăng xuất
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={handleLogout}
+                          className="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-left transition"
+                        >
+                          Đăng xuất tài khoản
+                        </button>
                       </div>
                     </div>
                   )}
@@ -508,7 +566,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Hero Greeting Title Block matching mockup */}
             <div className="mt-4 max-w-2xl">
               <div className="text-xs font-semibold text-[#5a668a]">
                 Chào mừng quay trở lại, {displayName}
@@ -521,7 +578,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Toast feedback */}
         {toast && (
           <div
             className={`fixed bottom-5 right-5 z-50 max-w-md text-xs font-medium px-4 py-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-3 ${
@@ -531,16 +587,12 @@ export default function App() {
             }`}
           >
             <span>{toast.msg}</span>
-            <button
-              onClick={() => setToast(null)}
-              className="text-slate-300 hover:text-white font-bold text-base leading-none"
-            >
+            <button onClick={() => setToast(null)} className="text-slate-300 hover:text-white font-bold text-base leading-none">
               ×
             </button>
           </div>
         )}
 
-        {/* Active Module View */}
         <div className="px-5 lg:px-7 pb-7 pt-2 flex-1 relative z-10">
           {activeTab === 'dashboard' && policy.allowedTabs.includes('dashboard') && (
             <DashboardPage
@@ -558,6 +610,7 @@ export default function App() {
               routes={routes}
               aircrafts={aircrafts}
               flights={flights}
+              iotState={iotState}
               perms={policy.perms}
               onRefresh={loadAllData}
               notify={notify}
@@ -617,6 +670,9 @@ export default function App() {
             <ReportsPage
               summary={summary}
               logs={activityLogs}
+              session={session}
+              notify={notify}
+              onAddLog={addLog}
               onRefresh={loadAllData}
             />
           )}
@@ -632,19 +688,18 @@ export default function App() {
 
       {showLogin && (
         <LoginModal
-          onLoginSuccess={(data) => {
-            setSession(data);
-            setShowLogin(false);
-            setSelectedTicket(null);
-            const nextPolicy = ROLE_POLICIES[data.role] || ROLE_POLICIES.DEMO;
-            setActiveTab(nextPolicy.defaultTab);
-            notify(`Xin chào ${data.fullName} · Đã kích hoạt phân hệ theo quyền ${data.role}!`);
-            addLog(`Đăng nhập thành công tài khoản ${data.username} (${data.role}).`);
-            loadAllData();
-          }}
+          onLoginSuccess={handleAuthenticated}
           onClose={() => setShowLogin(false)}
         />
       )}
+
+      <NotificationSettingsModal
+        isOpen={showNotifSettings}
+        session={session}
+        settings={notifFeed?.settings}
+        onSave={handleSaveNotifSettings}
+        onClose={() => setShowNotifSettings(false)}
+      />
 
       <QrTicketModal
         ticket={selectedTicket}

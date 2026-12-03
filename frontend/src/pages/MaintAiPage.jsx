@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import { SparkleIcon, WrenchAiIcon } from '../components/Icons.jsx';
+
+function getLocalTodayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 export default function MaintAiPage({
   aircrafts = [],
@@ -28,10 +34,24 @@ export default function MaintAiPage({
 
   const [maintAircraftId, setMaintAircraftId] = useState('');
   const [checkType, setCheckType] = useState('A-Check (Định kỳ)');
-  const [scheduledDate, setScheduledDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [scheduledDate, setScheduledDate] = useState(() => getLocalTodayIso());
+  const [maintFilter, setMaintFilter] = useState('ALL');
 
   const effectiveFlightId = selectedFlightId || (flights[0]?.flightId ? String(flights[0].flightId) : '');
   const effectiveMaintAcId = maintAircraftId || aircrafts[0]?.aircraftId || '';
+
+  const filteredMaint = useMemo(() => {
+    const list = maintenance.filter((m) => {
+      if (maintFilter === 'ALL') return true;
+      return m.status === maintFilter;
+    });
+    return [...list].sort((a, b) => {
+      const aActive = a.status === 'Đang bảo dưỡng' ? 0 : 1;
+      const bActive = b.status === 'Đang bảo dưỡng' ? 0 : 1;
+      if (aActive !== bActive) return aActive - bActive;
+      return (b.id || 0) - (a.id || 0);
+    });
+  }, [maintenance, maintFilter]);
 
   async function handleRunAiPrediction() {
     if (!effectiveFlightId) {
@@ -97,230 +117,295 @@ export default function MaintAiPage({
 
   const prob = aiResult.delayProb ?? 24;
   const badgeClass = prob >= 60 ? 'badge-red' : prob >= 30 ? 'badge-amber' : 'badge-green';
-  const barClass = prob >= 60 ? 'bg-rose-500' : prob >= 30 ? 'bg-amber-500' : 'bg-emerald-500';
+  const strokeColor = prob >= 60 ? '#e11d48' : prob >= 30 ? '#f59e0b' : '#10b981';
+  const ringR = 26;
+  const ringC = 2 * Math.PI * ringR;
+  const ringDash = (Math.min(100, Math.max(0, prob)) / 100) * ringC;
 
   return (
     <section className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* AI Delay Prediction */}
-        <div className="glass-card rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-sm font-bold text-[#1e2438]">
-              AI Dự báo Nguy cơ Trễ chuyến (UC-10)
-            </h2>
-            <span className="badge badge-indigo">Hybrid Model</span>
-          </div>
-          <p className="text-xs text-slate-500 mb-4">
-            P = clamp(10 + W_thời_tiết + W_mật_độ + 0.35×(100 − Mặt_đất%), 5%, 96%)
-          </p>
-
-          <div className="space-y-3 text-xs">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Chọn chuyến bay phân tích</label>
-              <select
-                value={effectiveFlightId}
-                onChange={(e) => setSelectedFlightId(e.target.value)}
-                className="input-glass"
-              >
-                {flights.map((f) => (
-                  <option key={f.flightId} value={f.flightId}>
-                    {f.flightNo} ({f.route?.originCode} → {f.route?.destCode} · {f.aircraft?.aircraftId})
-                  </option>
-                ))}
-              </select>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* AI Delay Prediction Cockpit (5 cols) */}
+        <div className="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-sm">
+                  <SparkleIcon className="w-4 h-4" />
+                </span>
+                <h2 className="text-[15px] font-bold text-[#1e2438]">AI Dự báo Nguy cơ Trễ chuyến</h2>
+              </div>
+              <span className="badge badge-indigo">Hybrid Model</span>
             </div>
+            <p className="text-xs text-slate-500 mb-4">
+              Đánh giá đa nhân tố: thời tiết sân bay, mật độ không lưu và tiến độ phục vụ mặt đất.
+            </p>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Thời tiết tại sân bay</label>
+                <label className="block font-semibold text-slate-700 mb-1">Chọn chuyến bay phân tích</label>
                 <select
-                  value={weather}
-                  onChange={(e) => setWeather(e.target.value)}
+                  value={effectiveFlightId}
+                  onChange={(e) => setSelectedFlightId(e.target.value)}
                   className="input-glass"
                 >
-                  <option value="Quang đãng">Quang đãng (+4%)</option>
-                  <option value="Mưa vừa">Mưa vừa (+18%)</option>
-                  <option value="Bão gió mạnh">Bão gió mạnh (+38%)</option>
+                  {flights.map((f) => (
+                    <option key={f.flightId} value={f.flightId}>
+                      {f.flightNo} ({f.route?.originCode} → {f.route?.destCode} · {f.aircraft?.aircraftId})
+                    </option>
+                  ))}
                 </select>
               </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Thời tiết tại sân bay</label>
+                  <select
+                    value={weather}
+                    onChange={(e) => setWeather(e.target.value)}
+                    className="input-glass"
+                  >
+                    <option value="Quang đãng">Quang đãng (+4%)</option>
+                    <option value="Mưa vừa">Mưa vừa (+18%)</option>
+                    <option value="Bão gió mạnh">Bão gió mạnh (+38%)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Mật độ không lưu</label>
+                  <select
+                    value={trafficDensity}
+                    onChange={(e) => setTrafficDensity(e.target.value)}
+                    className="input-glass"
+                  >
+                    <option value="Thấp">Thấp &lt; 60% (+3%)</option>
+                    <option value="Trung bình">Trung bình 60–85% (+10%)</option>
+                    <option value="Cao điểm">Cao điểm &gt; 85% (+22%)</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Mật độ không lưu</label>
-                <select
-                  value={trafficDensity}
-                  onChange={(e) => setTrafficDensity(e.target.value)}
-                  className="input-glass"
-                >
-                  <option value="Thấp">Thấp &lt; 60% (+3%)</option>
-                  <option value="Trung bình">Trung bình 60–85% (+10%)</option>
-                  <option value="Cao điểm">Cao điểm &gt; 85% (+22%)</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Tiến độ dịch vụ mặt đất (%):{' '}
-                <span className="font-bold text-indigo-700">{groundPct}%</span>
-              </label>
-              <input
-                type="range"
-                min="20"
-                max="100"
-                value={groundPct}
-                onChange={(e) => setGroundPct(Number(e.target.value))}
-                className="w-full accent-indigo-600"
-              />
-            </div>
-
-            {perms.runAiPredict && (
-              <button onClick={handleRunAiPrediction} className="w-full btn-primary py-2.5 text-xs">
-                Chạy mô hình AI Dự báo
-              </button>
-            )}
-
-            <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#1e2438]">
-                  Kết quả chuyến {aiResult.flightNo}:
-                </span>
-                <span className={`badge ${badgeClass}`}>
-                  {prob}% · {aiResult.riskLevel}
-                </span>
-              </div>
-              <div className="w-full bg-white rounded-full h-2.5 overflow-hidden">
-                <div
-                  className={`${barClass} h-2.5 rounded-full transition-all duration-300`}
-                  style={{ width: `${prob}%` }}
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700">Tiến độ dịch vụ mặt đất</label>
+                  <span className="badge badge-indigo font-mono">{groundPct}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="20"
+                  max="100"
+                  value={groundPct}
+                  onChange={(e) => setGroundPct(Number(e.target.value))}
+                  className="w-full accent-indigo-600"
                 />
               </div>
-              <ul className="text-slate-600 space-y-1 pt-1 list-disc list-inside">
-                {(aiResult.recommendations || []).map((rec, idx) => (
-                  <li key={idx}>{rec}</li>
-                ))}
-              </ul>
+
+              {perms.runAiPredict && (
+                <button onClick={handleRunAiPrediction} className="w-full btn-primary py-2.5 text-xs">
+                  Chạy phân tích AI Dự báo
+                </button>
+              )}
             </div>
+          </div>
+
+          {/* Gauge AI Output */}
+          <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/90 via-white to-violet-50/80 border border-indigo-100 space-y-3">
+            <div className="flex items-center gap-4">
+              <div className="relative w-16 h-16 flex items-center justify-center flex-shrink-0">
+                <svg className="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+                  <circle cx="32" cy="32" r={ringR} stroke="#e2e8f0" strokeWidth="6" fill="none" />
+                  <circle
+                    cx="32"
+                    cy="32"
+                    r={ringR}
+                    stroke={strokeColor}
+                    strokeWidth="6"
+                    strokeDasharray={`${ringDash} ${ringC}`}
+                    strokeLinecap="round"
+                    fill="none"
+                  />
+                </svg>
+                <span className="absolute text-sm font-extrabold text-[#1e2438]">{prob}%</span>
+              </div>
+              <div>
+                <div className="text-xs text-slate-500 font-medium">Chuyến bay {aiResult.flightNo}</div>
+                <div className="mt-1">
+                  <span className={`badge ${badgeClass}`}>{aiResult.riskLevel}</span>
+                </div>
+              </div>
+            </div>
+            <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
+              {(aiResult.recommendations || []).map((rec, idx) => (
+                <li key={idx}>{rec}</li>
+              ))}
+            </ul>
           </div>
         </div>
 
-        {/* Maintenance Schedule */}
-        <div className="glass-card rounded-2xl p-5">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-sm font-bold text-[#1e2438]">
-              Quản lý Bảo dưỡng Tàu bay (UC-09 · BR-04/05)
-            </h2>
-            <span className="badge badge-amber">A/C-Check</span>
-          </div>
-          <p className="text-xs text-slate-500 mb-4">
-            Lập lịch sẽ tự động khóa tàu bay; Hoàn tất nghiệm thu mở khóa và trừ 300h chu kỳ.
-          </p>
+        {/* Maintenance Schedule (7 cols) */}
+        <div className="lg:col-span-7 glass-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm">
+                  <WrenchAiIcon className="w-4 h-4" />
+                </span>
+                <div>
+                  <h2 className="text-[15px] font-bold text-[#1e2438]">Quản lý Bảo dưỡng Tàu bay (MRO)</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Lập lịch tự động khóa khai thác tàu bay · Hoàn tất CRS trừ 300h chu kỳ
+                  </p>
+                </div>
+              </div>
 
-          {perms.scheduleMaint && (
-            <form onSubmit={handleScheduleMaintenance} className="grid grid-cols-1 sm:grid-cols-4 gap-2 mb-4 text-xs">
-              <select
-                value={effectiveMaintAcId}
-                onChange={(e) => setMaintAircraftId(e.target.value)}
-                className="input-glass py-1.5"
-              >
-                {aircrafts.map((a) => (
-                  <option key={a.aircraftId} value={a.aircraftId}>
-                    {a.aircraftId} ({a.status})
-                  </option>
+              <div className="flex items-center gap-1.5 text-xs">
+                {['ALL', 'Đang bảo dưỡng', 'Hoàn tất'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setMaintFilter(st)}
+                    className={`px-2.5 py-1 rounded-xl font-semibold transition ${
+                      maintFilter === st
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'bg-indigo-50/70 text-slate-600 hover:bg-indigo-100'
+                    }`}
+                  >
+                    {st === 'ALL' ? 'Tất cả' : st}
+                  </button>
                 ))}
-              </select>
-              <select
-                value={checkType}
-                onChange={(e) => setCheckType(e.target.value)}
-                className="input-glass py-1.5"
-              >
-                <option value="A-Check (Định kỳ)">A-Check (Định kỳ)</option>
-                <option value="C-Check (Tổng thể)">C-Check (Tổng thể)</option>
-                <option value="Kiểm tra động cơ IoT">Kiểm tra động cơ IoT</option>
-              </select>
-              <input
-                type="date"
-                value={scheduledDate}
-                onChange={(e) => setScheduledDate(e.target.value)}
-                required
-                className="input-glass py-1.5"
-              />
-              <button type="submit" className="btn-primary px-3 py-1.5 text-xs">
-                + Lập lịch
-              </button>
-            </form>
-          )}
+              </div>
+            </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-indigo-50/70 text-slate-600 uppercase">
-                <tr>
-                  <th className="py-2.5 px-2.5 rounded-tl-lg">Tàu bay</th>
-                  <th className="py-2.5 px-2.5">Loại bảo dưỡng</th>
-                  <th className="py-2.5 px-2.5">Ngày dự kiến</th>
-                  <th className="py-2.5 px-2.5">Trạng thái</th>
-                  <th className="py-2.5 px-2.5 rounded-tr-lg">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-indigo-50">
-                {maintenance.map((m) => {
-                  const cls =
-                    m.status === 'Hoàn tất'
-                      ? 'badge-green'
-                      : m.status === 'Đang bảo dưỡng'
-                      ? 'badge-red'
-                      : 'badge-amber';
+            {perms.scheduleMaint && (
+              <form onSubmit={handleScheduleMaintenance} className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tàu bay</label>
+                  <select
+                    value={effectiveMaintAcId}
+                    onChange={(e) => setMaintAircraftId(e.target.value)}
+                    className="input-glass py-1.5"
+                  >
+                    {aircrafts.map((a) => (
+                      <option key={a.aircraftId} value={a.aircraftId}>
+                        {a.aircraftId} ({a.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hạng mục kiểm tra</label>
+                  <select
+                    value={checkType}
+                    onChange={(e) => setCheckType(e.target.value)}
+                    className="input-glass py-1.5"
+                  >
+                    <option value="A-Check (Định kỳ)">A-Check (Định kỳ)</option>
+                    <option value="C-Check (Tổng thể)">C-Check (Tổng thể)</option>
+                    <option value="Kiểm tra động cơ IoT">Kiểm tra động cơ IoT</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ngày dự kiến</label>
+                  <input
+                    type="date"
+                    value={scheduledDate}
+                    onChange={(e) => setScheduledDate(e.target.value)}
+                    required
+                    className="input-glass py-1.5"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex items-end">
+                  <button type="submit" className="w-full btn-primary py-2 text-xs whitespace-nowrap">
+                    + Lập lịch
+                  </button>
+                </div>
+              </form>
+            )}
 
-                  return (
-                    <tr key={m.maintId} className="hover:bg-indigo-50/40 transition">
-                      <td className="py-2.5 px-2.5 font-mono font-bold text-[#1e2438]">
-                        {m.aircraft?.aircraftId}
-                      </td>
-                      <td className="py-2.5 px-2.5">{m.checkType}</td>
-                      <td className="py-2.5 px-2.5 whitespace-nowrap font-mono text-slate-500">
-                        {m.scheduledDate}
-                      </td>
-                      <td className="py-2.5 px-2.5">
-                        <span className={`badge ${cls}`}>{m.status}</span>
-                      </td>
-                      <td className="py-2.5 px-2.5">
-                        {m.status === 'Hoàn tất' ? (
-                          <span className="text-slate-400 font-medium">Đã đóng</span>
-                        ) : perms.completeMaint ? (
-                          <button
-                            onClick={() => handleCompleteMaintenance(m)}
-                            className="text-indigo-600 hover:underline font-semibold whitespace-nowrap"
-                          >
-                            Hoàn tất
-                          </button>
-                        ) : (
-                          <span className="text-amber-700 text-[11px] font-medium whitespace-nowrap">
-                            Chờ MRO nghiệm thu
+            <div className="overflow-x-auto max-h-80">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-gradient-to-r from-indigo-50 to-sky-50 text-slate-600 uppercase sticky top-0">
+                  <tr>
+                    <th className="py-2.5 px-3 rounded-tl-xl">Tàu bay</th>
+                    <th className="py-2.5 px-3">Loại bảo dưỡng</th>
+                    <th className="py-2.5 px-3">Ngày dự kiến</th>
+                    <th className="py-2.5 px-3">Trạng thái</th>
+                    <th className="py-2.5 px-3 rounded-tr-xl">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-indigo-50">
+                  {filteredMaint.map((m) => {
+                    const cls =
+                      m.status === 'Hoàn tất'
+                        ? 'badge-green'
+                        : m.status === 'Đang bảo dưỡng'
+                        ? 'badge-red'
+                        : 'badge-amber';
+
+                    return (
+                      <tr key={m.maintId} className="hover:bg-indigo-50/40 transition">
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="px-2 py-0.5 rounded-lg bg-slate-100 font-mono font-bold text-[#1e2438]">
+                            {m.aircraft?.aircraftId}
                           </span>
-                        )}
+                        </td>
+                        <td className="py-2.5 px-3 font-medium text-slate-700">{m.checkType}</td>
+                        <td className="py-2.5 px-3 whitespace-nowrap font-mono text-slate-500">
+                          {m.scheduledDate}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className={`badge ${cls}`}>{m.status}</span>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          {m.status === 'Hoàn tất' ? (
+                            <span className="text-slate-400 font-medium">Đã đóng</span>
+                          ) : perms.completeMaint ? (
+                            <button
+                              onClick={() => handleCompleteMaintenance(m)}
+                              className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold transition"
+                            >
+                              Nghiệm thu CRS
+                            </button>
+                          ) : (
+                            <span className="text-amber-700 text-[11px] font-medium">
+                              Chờ MRO nghiệm thu
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredMaint.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="py-6 text-center text-slate-400">
+                        Không có phiếu bảo dưỡng phù hợp.
                       </td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
 
       {/* AI Logs */}
       <div className="glass-card rounded-2xl p-5">
-        <h2 className="text-sm font-bold text-[#1e2438] mb-3">
-          Lịch sử Phân tích AI Dự báo Trễ chuyến (PostgreSQL)
-        </h2>
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-[15px] font-bold text-[#1e2438]">
+            Nhật ký Dự báo Trễ chuyến Hybrid AI
+          </h2>
+          <span className="badge badge-indigo">{aiLogs.length} lượt phân tích</span>
+        </div>
         <div className="overflow-x-auto max-h-56">
           <table className="w-full text-xs text-left">
-            <thead className="bg-indigo-50/70 text-slate-600 uppercase">
+            <thead className="bg-indigo-50/70 text-slate-600 uppercase sticky top-0">
               <tr>
-                <th className="py-2.5 px-3 rounded-tl-lg">Chuyến bay</th>
+                <th className="py-2.5 px-3 rounded-tl-xl">Chuyến bay</th>
                 <th className="py-2.5 px-3">Thời tiết</th>
                 <th className="py-2.5 px-3">Không lưu</th>
                 <th className="py-2.5 px-3">Mặt đất</th>
                 <th className="py-2.5 px-3">Xác suất trễ</th>
-                <th className="py-2.5 px-3 rounded-tr-lg">Khuyến nghị hệ thống</th>
+                <th className="py-2.5 px-3 rounded-tr-xl">Khuyến nghị điều phối</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-indigo-50">
@@ -329,11 +414,11 @@ export default function MaintAiPage({
                   log.delayProb >= 60 ? 'badge-red' : log.delayProb >= 30 ? 'badge-amber' : 'badge-green';
                 return (
                   <tr key={log.logId} className="hover:bg-indigo-50/40">
-                    <td className="py-2.5 px-3 font-bold text-indigo-700">{log.flight?.flightNo}</td>
-                    <td className="py-2.5 px-3">{log.weather}</td>
-                    <td className="py-2.5 px-3">{log.trafficDensity}</td>
-                    <td className="py-2.5 px-3">{log.groundPct}%</td>
-                    <td className="py-2.5 px-3">
+                    <td className="py-2.5 px-3 font-bold text-indigo-700 whitespace-nowrap">{log.flight?.flightNo}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">{log.weather}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">{log.trafficDensity}</td>
+                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">{log.groundPct}%</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       <span className={`badge ${cls}`}>
                         {log.delayProb}% · {log.riskLevel}
                       </span>

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import { ClockIcon, MapPinIcon, PlaneIcon } from '../components/Icons.jsx';
 
 function addMinutesToTime(hhmm, mins) {
   const parts = (hhmm || '08:00').split(':').map(Number);
@@ -10,11 +11,21 @@ function addMinutesToTime(hhmm, mins) {
   return `${h}:${m}`;
 }
 
+const HUB_ACCENTS = [
+  'from-indigo-600 to-violet-500',
+  'from-sky-500 to-indigo-500',
+  'from-teal-500 to-emerald-500',
+  'from-amber-500 to-orange-500',
+  'from-fuchsia-500 to-purple-500',
+  'from-blue-600 to-cyan-500'
+];
+
 export default function OperationsPage({
   airports = [],
   routes = [],
   aircrafts = [],
   flights = [],
+  iotState = { running: true, sensors: [] },
   perms = { viewAirportsRoutes: true, manageAirportsRoutes: true, createFlight: true, cycleFlightStatus: true },
   onRefresh,
   notify,
@@ -58,6 +69,14 @@ export default function OperationsPage({
   const effectiveRtOrig = rtOrig || airports[0]?.airportCode || 'HAN';
   const effectiveRtDest = rtDest || airports[1]?.airportCode || airports[0]?.airportCode || 'SGN';
 
+  const statusCounts = useMemo(() => {
+    const onTime = flights.filter((f) => f.status === 'Đúng giờ').length;
+    const boarding = flights.filter((f) => f.status === 'Đang lên tàu').length;
+    const delayed = flights.filter((f) => f.status === 'Trễ chuyến').length;
+    const activeAps = airports.filter((a) => a.status === 'Hoạt động').length;
+    return { onTime, boarding, delayed, activeAps };
+  }, [flights, airports]);
+
   const badgeMap = {
     'Đúng giờ': 'badge-green',
     'Đang lên tàu': 'badge-blue',
@@ -98,6 +117,20 @@ export default function OperationsPage({
       onRefresh();
     } catch (err) {
       notify(err.message || 'Lỗi cập nhật trạng thái chuyến bay', true);
+    }
+  }
+
+  async function handleSetFlightGate(f, nextGate) {
+    try {
+      const updated = await apiFetch(`/flights/${f.flightId}/gate`, {
+        method: 'PATCH',
+        body: JSON.stringify({ gate: nextGate })
+      });
+      onAddLog?.(`Điều chuyển cửa khởi hành chuyến ${updated.flightNo} sang ${updated.gate}.`);
+      notify(`Đã chuyển cửa khởi hành ${updated.flightNo} → ${updated.gate}`);
+      onRefresh();
+    } catch (err) {
+      notify(err.message || 'Lỗi điều chuyển cửa khởi hành', true);
     }
   }
 
@@ -224,22 +257,67 @@ export default function OperationsPage({
 
   return (
     <section className="space-y-5">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      {/* Top Flight Control Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-indigo-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 text-white flex items-center justify-center shadow-sm">
+            <PlaneIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Tổng lịch bay</div>
+            <div className="text-xl font-extrabold text-[#1e2438] leading-tight">{flights.length} chuyến</div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-emerald-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white flex items-center justify-center shadow-sm">
+            <ClockIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Đúng giờ / Lên tàu</div>
+            <div className="text-xl font-extrabold text-emerald-700 leading-tight">
+              {statusCounts.onTime + statusCounts.boarding} chuyến
+            </div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-rose-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shadow-sm font-extrabold text-sm">
+            !
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Chuyến trễ</div>
+            <div className="text-xl font-extrabold text-rose-600 leading-tight">{statusCounts.delayed} chuyến</div>
+          </div>
+        </div>
+        <div className="glass-card rounded-2xl p-3.5 flex items-center gap-3 border-l-4 border-l-sky-500">
+          <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white flex items-center justify-center shadow-sm">
+            <MapPinIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500">Cảng HK hoạt động</div>
+            <div className="text-xl font-extrabold text-sky-700 leading-tight">
+              {statusCounts.activeAps}/{airports.length} cảng
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Flight Schedule & Create Flight */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div
           className={`glass-card rounded-2xl p-5 ${
-            perms.createFlight ? 'lg:col-span-2' : 'lg:col-span-3'
+            perms.createFlight ? 'lg:col-span-8' : 'lg:col-span-12'
           }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-bold text-[#1e2438]">Lịch bay khai thác (UC-03)</h2>
+              <h2 className="text-[15px] font-bold text-[#1e2438]">Bảng Điều hành Lịch bay</h2>
               {!perms.createFlight && (
-                <span className="badge badge-slate">
-                  {perms.cycleFlightStatus ? 'Quyền Mặt đất: Cập nhật trạng thái' : 'Chế độ chỉ xem lịch bay'}
+                <span className="badge badge-indigo">
+                  {perms.cycleFlightStatus ? 'Quyền Mặt đất · Điều chỉnh cửa/trạng thái' : 'Tra cứu lịch bay'}
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2">
               <input
                 type="text"
                 value={flightSearch}
@@ -263,40 +341,96 @@ export default function OperationsPage({
 
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-indigo-50/70 text-slate-600 uppercase">
+              <thead className="bg-gradient-to-r from-indigo-50 to-sky-50 text-slate-600 uppercase">
                 <tr>
-                  <th className="py-2.5 px-3 rounded-tl-lg">Số hiệu</th>
-                  <th className="py-2.5 px-3">Đường bay</th>
+                  <th className="py-2.5 px-3 rounded-tl-xl">Số hiệu</th>
+                  <th className="py-2.5 px-3">Hành trình bay</th>
                   <th className="py-2.5 px-3">Tàu bay</th>
                   <th className="py-2.5 px-3">Giờ KH – Đến</th>
                   <th className="py-2.5 px-3">Cửa</th>
                   <th className="py-2.5 px-3">Trạng thái</th>
-                  {perms.cycleFlightStatus && <th className="py-2.5 px-3 rounded-tr-lg">Điều chỉnh nhanh</th>}
+                  {perms.cycleFlightStatus && <th className="py-2.5 px-3 rounded-tr-xl">Cập nhật</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-indigo-50">
                 {filteredFlights.map((f) => {
-                  const routeText = f.route ? `${f.route.originCode} → ${f.route.destCode}` : '--';
-                  const acText = f.aircraft?.aircraftId || '--';
+                  const orig = f.route?.originCode || '--';
+                  const dest = f.route?.destCode || '--';
+                  const flightSensors = (iotState?.sensors || []).filter(
+                    (s) => s.flight?.flightId === f.flightId
+                  );
+                  const gateOptions = Array.from(
+                    new Set(['G01', 'G02', 'G03', 'G04', 'G05', 'G06', 'G08', 'G09', 'G10', 'G12', f.gate].filter(Boolean))
+                  ).sort();
                   return (
-                    <tr key={f.flightId} className="hover:bg-indigo-50/40 transition">
-                      <td className="py-2.5 px-3 font-bold text-[#1e2438]">{f.flightNo}</td>
-                      <td className="py-2.5 px-3 font-medium text-slate-700">{routeText}</td>
-                      <td className="py-2.5 px-3 font-mono text-indigo-700">{acText}</td>
-                      <td className="py-2.5 px-3 whitespace-nowrap font-mono text-slate-600">
+                    <tr key={f.flightId} className="hover:bg-indigo-50/45 transition">
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold">
+                          {f.flightNo}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 font-bold text-[#1e2438]">
+                          <span>{orig}</span>
+                          <span className="text-indigo-400">✈</span>
+                          <span>{dest}</span>
+                        </div>
+                        {flightSensors.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {flightSensors.map((s) => {
+                              const isAlert =
+                                (s.serviceType === 'ENGINE_TEMP' && s.telemetryVal > (s.alertThreshold ?? 95)) ||
+                                s.status?.includes('Cảnh báo');
+                              return (
+                                <span
+                                  key={s.sensorId}
+                                  className={`text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${
+                                    isAlert
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : 'bg-emerald-50 text-emerald-700'
+                                  }`}
+                                >
+                                  {s.serviceType === 'ENGINE_TEMP' ? 'Động cơ' : s.serviceType === 'FUEL' ? 'Nhiên liệu' : s.serviceType === 'STAIR' ? 'Xe thang' : 'Suất ăn'}:{' '}
+                                  {s.telemetryVal}
+                                  {s.unit}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                        {f.aircraft?.aircraftId || '--'}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap font-mono text-slate-600">
                         {f.depTime} – {f.arrTime}
                       </td>
-                      <td className="py-2.5 px-3 font-semibold">{f.gate}</td>
-                      <td className="py-2.5 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        {perms.cycleFlightStatus ? (
+                          <select
+                            aria-label={`Cửa ${f.flightNo}`}
+                            value={f.gate}
+                            onChange={(e) => handleSetFlightGate(f, e.target.value)}
+                            className="bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-800 focus:outline-none"
+                          >
+                            {gateOptions.map((g) => (
+                              <option key={g} value={g}>{g}</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded bg-slate-100 font-bold text-slate-700">{f.gate}</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <span className={`badge ${badgeMap[f.status] || 'badge-slate'}`}>{f.status}</span>
                       </td>
                       {perms.cycleFlightStatus && (
-                        <td className="py-2.5 px-3">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <select
                             aria-label={`Trạng thái ${f.flightNo}`}
                             value={f.status}
                             onChange={(e) => handleSetFlightStatus(f, e.target.value)}
-                            className="bg-white/90 border border-indigo-100 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-700 focus:outline-none"
+                            className="bg-white border border-indigo-100 hover:border-indigo-300 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-700 focus:outline-none"
                           >
                             <option value="Đúng giờ">Đúng giờ</option>
                             <option value="Đang lên tàu">Đang lên tàu</option>
@@ -321,106 +455,112 @@ export default function OperationsPage({
         </div>
 
         {perms.createFlight && (
-          <div className="glass-card rounded-2xl p-5">
-            <h2 className="text-sm font-bold text-[#1e2438] mb-1">Tạo chuyến bay mới (UC-03)</h2>
-            <p className="text-[11px] text-slate-500 mb-3">
-              Khóa chéo BR-04: tự động chặn tàu bay đang bảo dưỡng hoặc sân bay tạm ngưng.
-            </p>
-            <form onSubmit={handleCreateFlight} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-slate-600 mb-1 font-semibold">Số hiệu chuyến bay</label>
-                <input
-                  type="text"
-                  value={newFlightNo}
-                  onChange={(e) => setNewFlightNo(e.target.value)}
-                  required
-                  placeholder="VD: SS809"
-                  className="input-glass uppercase font-semibold"
-                />
+          <div className="glass-card rounded-2xl p-5 lg:col-span-4 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-[15px] font-bold text-[#1e2438]">Khởi tạo Lịch bay</h2>
+                <span className="badge badge-indigo">Khóa an toàn MRO</span>
               </div>
-              <div>
-                <label className="block text-slate-600 mb-1 font-semibold">Đường bay</label>
-                <select
-                  value={effectiveRouteId}
-                  onChange={(e) => setNewRouteId(e.target.value)}
-                  className="input-glass"
-                >
-                  {routes.map((r) => (
-                    <option key={r.routeId} value={r.routeId}>
-                      {r.originCode} → {r.destCode} ({r.distanceKm} km · {r.stdDurationMin}p)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-600 mb-1 font-semibold">Tàu bay phân công</label>
-                <select
-                  value={effectiveAircraftId}
-                  onChange={(e) => setNewAircraftId(e.target.value)}
-                  className="input-glass"
-                >
-                  {aircrafts.map((a) => (
-                    <option key={a.aircraftId} value={a.aircraftId}>
-                      {a.aircraftId} – {a.model} ({a.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5">
+              <p className="text-[11px] text-slate-500 mb-3.5">
+                Tự động kiểm tra tình trạng tàu bay &amp; cảng hàng không trước khi mở bán.
+              </p>
+              <form onSubmit={handleCreateFlight} className="space-y-3 text-xs">
                 <div>
-                  <label className="block text-slate-600 mb-1 font-semibold">
-                    Giờ KH (Đến ~{estimatedArrTime})
-                  </label>
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    required
-                    className="input-glass"
-                  />
-                </div>
-                <div>
-                  <label className="block text-slate-600 mb-1 font-semibold">Cửa khởi hành</label>
+                  <label className="block text-slate-600 mb-1 font-semibold">Số hiệu chuyến bay</label>
                   <input
                     type="text"
-                    value={newGate}
-                    onChange={(e) => setNewGate(e.target.value)}
+                    value={newFlightNo}
+                    onChange={(e) => setNewFlightNo(e.target.value)}
                     required
-                    className="input-glass uppercase"
+                    placeholder="VD: SS809"
+                    className="input-glass uppercase font-bold"
                   />
                 </div>
-              </div>
-              <button type="submit" className="w-full btn-primary py-2.5 text-xs">
-                + Lưu lịch bay mới
-              </button>
-            </form>
+                <div>
+                  <label className="block text-slate-600 mb-1 font-semibold">Đường bay khai thác</label>
+                  <select
+                    value={effectiveRouteId}
+                    onChange={(e) => setNewRouteId(e.target.value)}
+                    className="input-glass"
+                  >
+                    {routes.map((r) => (
+                      <option key={r.routeId} value={r.routeId}>
+                        {r.originCode} → {r.destCode} ({r.distanceKm} km · {r.stdDurationMin}p)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-slate-600 mb-1 font-semibold">Tàu bay phân công</label>
+                  <select
+                    value={effectiveAircraftId}
+                    onChange={(e) => setNewAircraftId(e.target.value)}
+                    className="input-glass"
+                  >
+                    {aircrafts.map((a) => (
+                      <option key={a.aircraftId} value={a.aircraftId}>
+                        {a.aircraftId} – {a.model} ({a.status})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-slate-600 mb-1 font-semibold">
+                      Giờ KH (Đến ~{estimatedArrTime})
+                    </label>
+                    <input
+                      type="time"
+                      value={newTime}
+                      onChange={(e) => setNewTime(e.target.value)}
+                      required
+                      className="input-glass"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-600 mb-1 font-semibold">Cửa khởi hành</label>
+                    <input
+                      type="text"
+                      value={newGate}
+                      onChange={(e) => setNewGate(e.target.value)}
+                      required
+                      className="input-glass uppercase font-semibold"
+                    />
+                  </div>
+                </div>
+                <button type="submit" className="w-full btn-primary py-2.5 text-xs">
+                  + Phát hành lịch bay mới
+                </button>
+              </form>
+            </div>
           </div>
         )}
       </div>
 
+      {/* Airports & Routes */}
       {perms.viewAirportsRoutes !== false && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* Airports */}
-          <div className="glass-card rounded-2xl p-5 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Airports Card */}
+          <div className="glass-card rounded-2xl p-5 lg:col-span-7 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-[#1e2438]">Danh mục Sân bay (Chuẩn IATA · UC-02)</h2>
-                <p className="text-[11px] text-slate-500">{airports.length} cảng hàng không</p>
+                <h2 className="text-[15px] font-bold text-[#1e2438]">Hệ thống Cảng Hàng không (IATA)</h2>
+                <p className="text-xs text-slate-500">{airports.length} cảng trọng điểm trong mạng bay</p>
               </div>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
                   value={airportSearch}
                   onChange={(e) => setAirportSearch(e.target.value)}
-                  placeholder="Lọc IATA / TP..."
-                  className="input-glass w-32 py-1.5 text-xs"
+                  placeholder="Lọc IATA / Thành phố..."
+                  className="input-glass w-40 py-1.5 text-xs"
                 />
                 {perms.manageAirportsRoutes && (
                   <button
                     onClick={() => setShowAddAirport(!showAddAirport)}
-                    className="btn-primary px-3 py-1.5 text-xs"
+                    className="btn-primary px-3 py-1.5 text-xs whitespace-nowrap"
                   >
-                    {showAddAirport ? 'Đóng' : '+ Thêm IATA'}
+                    {showAddAirport ? 'Đóng' : '+ Thêm cảng'}
                   </button>
                 )}
               </div>
@@ -441,7 +581,7 @@ export default function OperationsPage({
                   type="text"
                   value={apName}
                   onChange={(e) => setApName(e.target.value)}
-                  placeholder="Tên sân bay"
+                  placeholder="Tên cảng hàng không"
                   required
                   className="input-glass py-1.5"
                 />
@@ -449,7 +589,7 @@ export default function OperationsPage({
                   type="text"
                   value={apCity}
                   onChange={(e) => setApCity(e.target.value)}
-                  placeholder="Thành phố"
+                  placeholder="Tỉnh / Thành phố"
                   required
                   className="input-glass py-1.5"
                 />
@@ -514,41 +654,47 @@ export default function OperationsPage({
               </form>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              {filteredAirports.map((a) => {
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              {filteredAirports.map((a, idx) => {
                 const isPaused = a.status === 'Tạm ngưng';
+                const grad = HUB_ACCENTS[idx % HUB_ACCENTS.length];
                 return (
                   <div
                     key={a.airportCode}
-                    className={`p-3 rounded-xl border flex items-center justify-between gap-2 transition ${
-                      isPaused ? 'border-amber-200 bg-amber-50/70' : 'border-indigo-100/80 bg-white/75'
+                    className={`p-3 rounded-2xl border flex items-center justify-between gap-2.5 transition ${
+                      isPaused ? 'border-amber-200 bg-amber-50/70' : 'border-indigo-100/80 bg-white/85 hover:border-indigo-200'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="truncate">
-                        <span className="font-bold text-indigo-700">{a.airportCode}</span> ·{' '}
-                        <span className="font-semibold text-slate-800">{a.name}</span>
-                      </div>
-                      <div className="text-slate-500 text-[11px]">
-                        {a.city} · {a.gatesCount} cửa
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-10 h-10 rounded-xl bg-gradient-to-br ${grad} text-white font-extrabold text-xs flex items-center justify-center flex-shrink-0 shadow-sm`}
+                      >
+                        {a.airportCode}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#1e2438] truncate" title={a.name}>
+                          {a.name}
+                        </div>
+                        <div className="text-slate-500 text-[11px] truncate">
+                          {a.city} · {a.gatesCount} cửa khởi hành
+                        </div>
                       </div>
                     </div>
+
                     {perms.manageAirportsRoutes ? (
-                      <div className="flex items-center gap-1 flex-shrink-0">
+                      <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                        <button
+                          onClick={() => handleToggleAirportStatus(a)}
+                          className={`badge cursor-pointer ${isPaused ? 'badge-amber' : 'badge-green'}`}
+                        >
+                          {a.status}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setEditingAirport({ ...a })}
-                          className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-700 text-[11px] font-semibold"
+                          className="text-[10.5px] text-indigo-600 hover:underline font-semibold"
                         >
-                          Sửa
-                        </button>
-                        <button
-                          onClick={() => handleToggleAirportStatus(a)}
-                          className={`badge cursor-pointer ${
-                            isPaused ? 'badge-amber' : 'badge-green'
-                          }`}
-                        >
-                          {a.status}
+                          Chỉnh sửa
                         </button>
                       </div>
                     ) : (
@@ -562,19 +708,19 @@ export default function OperationsPage({
             </div>
           </div>
 
-          {/* Routes */}
-          <div className="glass-card rounded-2xl p-5 space-y-3">
+          {/* Routes Card */}
+          <div className="glass-card rounded-2xl p-5 lg:col-span-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-bold text-[#1e2438]">Mạng lưới Đường bay (UC-02)</h2>
-                <p className="text-[11px] text-slate-500">{routes.length} chặng bay hiện hành</p>
+                <h2 className="text-[15px] font-bold text-[#1e2438]">Mạng Đường bay Khai thác</h2>
+                <p className="text-xs text-slate-500">{routes.length} hành lang bay đang mở bán</p>
               </div>
               {perms.manageAirportsRoutes && (
                 <button
                   onClick={() => setShowAddRoute(!showAddRoute)}
-                  className="btn-primary px-3 py-1.5 text-xs"
+                  className="btn-primary px-3 py-1.5 text-xs whitespace-nowrap"
                 >
-                  {showAddRoute ? 'Đóng' : '+ Thêm đường bay'}
+                  {showAddRoute ? 'Đóng' : '+ Mở tuyến'}
                 </button>
               )}
             </div>
@@ -630,18 +776,25 @@ export default function OperationsPage({
               </form>
             )}
 
-            <div className="space-y-2 text-xs max-h-64 overflow-y-auto pr-1">
+            <div className="space-y-2.5 text-xs max-h-72 overflow-y-auto pr-1">
               {routes.map((r) => (
                 <div
                   key={r.routeId}
-                  className="p-3 rounded-xl border border-indigo-100/80 bg-white/75 flex items-center justify-between hover:bg-indigo-50/40 transition"
+                  className="p-3 rounded-2xl border border-indigo-100/80 bg-white/85 flex items-center justify-between gap-2 hover:border-indigo-200 transition"
                 >
-                  <span className="font-bold text-[#1e2438]">
-                    R0{r.routeId}: {r.originCode} → {r.destCode}
-                  </span>
-                  <span className="text-slate-500 font-medium">
-                    {r.distanceKm} km · ~{r.stdDurationMin} phút
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold">
+                      {r.originCode}
+                    </span>
+                    <span className="text-slate-400 text-[11px]">--- ✈ ---</span>
+                    <span className="px-2 py-0.5 rounded-lg bg-violet-50 text-violet-700 font-bold">
+                      {r.destCode}
+                    </span>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-bold text-[#1e2438]">{r.distanceKm.toLocaleString('vi-VN')} km</div>
+                    <div className="text-[10.5px] text-slate-500">Thời gian bay ~{r.stdDurationMin} phút</div>
+                  </div>
                 </div>
               ))}
             </div>

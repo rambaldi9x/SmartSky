@@ -210,6 +210,23 @@ public class MasterAndFlightService {
     }
 
     @Transactional
+    public Flight updateFlightGate(Integer flightId, String rawGate, String actor) {
+        Flight f = flightRepo.findById(flightId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến bay"));
+        String nextGate = rawGate.trim().toUpperCase();
+        if (nextGate.isEmpty() || nextGate.length() > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Mã cửa khởi hành không hợp lệ (1–10 ký tự)");
+        }
+        String prevGate = f.getGate();
+        f.setGate(nextGate);
+        Flight saved = flightRepo.save(f);
+        String msg = "Điều chuyển cửa khởi hành chuyến " + f.getFlightNo() + ": " + prevGate + " -> " + nextGate;
+        kafkaStream.publish(KafkaTopicConfig.TOPIC_FLIGHT_STATUS, f.getFlightNo(), msg);
+        auditRepo.save(new AuditLog(actor, "FLIGHT_GATE", msg));
+        return saved;
+    }
+
+    @Transactional
     public Aircraft createAircraft(AircraftCreateRequest req, String actor) {
         String id = req.aircraftId().trim().toUpperCase();
         if (aircraftRepo.existsById(id)) {

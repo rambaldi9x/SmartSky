@@ -24,16 +24,15 @@ export default function Sidebar({
   activeTab,
   setActiveTab,
   session,
-  backendOnline = true,
-  onOpenLogin
+  backendOnline = true
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const policy = getRolePolicy(session);
-  const visibleTabs = TABS.filter((t) => policy.allowedTabs.includes(t.id));
+  const visibleTabs = policy ? TABS.filter((t) => policy.allowedTabs.includes(t.id)) : [];
 
   return (
     <aside className="w-full lg:w-[252px] glass-sidebar flex-shrink-0 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-hidden relative">
-      {/* Decorative Air-Traffic Control Tower & Cloud Silhouette at bottom-left matching mockup */}
+      {/* Decorative Air-Traffic Control Tower & Cloud Silhouette */}
       <svg
         className="hidden lg:block pointer-events-none absolute bottom-12 left-0 w-44 h-44 opacity-25 text-indigo-300"
         viewBox="0 0 200 200"
@@ -48,11 +47,10 @@ export default function Sidebar({
       </svg>
 
       <div className="relative z-10">
-        {/* Logo Brand Block */}
         <div className="px-5 pt-5 pb-4 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setActiveTab(policy.defaultTab)}
+            onClick={() => policy && setActiveTab(policy.defaultTab)}
             className="flex items-center gap-3 text-left group"
           >
             <span className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/30 group-hover:scale-105 transition">
@@ -76,7 +74,6 @@ export default function Sidebar({
           </button>
         </div>
 
-        {/* Navigation Links */}
         <nav className={`px-3.5 pt-2 pb-4 space-y-1.5 ${mobileOpen ? 'block' : 'hidden'} lg:block`}>
           {visibleTabs.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
@@ -102,17 +99,7 @@ export default function Sidebar({
         </nav>
       </div>
 
-      {/* Bottom Ready Status Card matching mockup */}
       <div className={`relative z-10 p-3.5 space-y-2.5 ${mobileOpen ? 'block' : 'hidden'} lg:block`}>
-        {!session && (
-          <button
-            onClick={onOpenLogin}
-            className="w-full py-2 px-3 rounded-xl bg-white/85 hover:bg-white border border-indigo-200/80 text-xs font-semibold text-indigo-700 transition shadow-sm"
-          >
-            Đăng nhập phân quyền RBAC
-          </button>
-        )}
-
         <div className="rounded-2xl bg-white/90 border border-white shadow-sm px-3.5 py-3 flex items-center gap-3">
           <span
             className={`w-2.5 h-2.5 rounded-full flex-shrink-0 live-dot ${
@@ -124,7 +111,7 @@ export default function Sidebar({
               {backendOnline ? 'Hệ thống sẵn sàng' : 'Đang kết nối lại...'}
             </div>
             <div className="text-[11px] font-medium text-[#6c7593] truncate">
-              11 phân hệ hoạt động · {visibleTabs.length}/{TABS.length} tab
+              {backendOnline ? 'Đồng bộ dữ liệu thời gian thực' : 'Chờ khôi phục kết nối máy chủ'}
             </div>
           </div>
         </div>

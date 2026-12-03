@@ -97,16 +97,39 @@ export default function QrTicketModal({ ticket, canCheckin = true, onClose, onCh
 
         <div className="bg-indigo-50/50 border border-indigo-100/80 rounded-2xl p-3.5 text-xs space-y-1.5">
           <div>
-            <strong className="text-slate-700">Hành khách:</strong> {pax.fullName || 'Hành khách'} (
+            <strong className="text-slate-700">Hành khách:</strong> {bk.passengerTitle ? `${bk.passengerTitle} ` : ''}
+            {pax.fullName || 'Hành khách'} (
             {canCheckin || !pax.idCard || pax.idCard.length <= 4 ? pax.idCard || '--' : `••••••••${pax.idCard.slice(-4)}`})
+            {((bk.adultCount ?? 1) > 1 || (bk.childCount ?? 0) > 0 || (bk.infantCount ?? 0) > 0) && (
+              <span className="ml-1 text-indigo-700 font-semibold">
+                · {bk.adultCount ?? 1} NL
+                {(bk.childCount ?? 0) > 0 ? ` + ${bk.childCount} TE` : ''}
+                {(bk.infantCount ?? 0) > 0 ? ` + ${bk.infantCount} EB` : ''}
+              </span>
+            )}
           </div>
+          {pax.phone && (
+            <div>
+              <strong className="text-slate-700">Liên hệ:</strong> {pax.phone}
+              {pax.email ? ` · ${pax.email}` : ''}
+            </div>
+          )}
           <div>
             <strong className="text-slate-700">Chuyến bay:</strong> {flight.flightNo || '--'} ·{' '}
+            <strong className="text-slate-700">Ngày bay:</strong> {bk.departureDate || 'Hôm nay'} ·{' '}
             <strong className="text-slate-700">Giờ KH:</strong> {flight.depTime || '--'} ·{' '}
             <strong className="text-slate-700">Cửa:</strong> {flight.gate || '--'}
           </div>
           <div>
-            <strong className="text-slate-700">Ghế / Hạng:</strong> {bk.seatNo} ({bk.cabinClass}) ·{' '}
+            <strong className="text-slate-700">Hình thức:</strong> {bk.tripType || 'Một chiều'}
+            {bk.pairedPnr ? ` (Khứ hồi · ${bk.pairedPnr})` : ''} ·{' '}
+            <strong className="text-slate-700">Hành lý:</strong> {bk.baggageKg ?? 7} kg
+            {bk.promoCode && (
+              <span className="ml-1 text-emerald-700 font-semibold">· Mã {bk.promoCode}</span>
+            )}
+          </div>
+          <div>
+            <strong className="text-slate-700">Ghế / Loại vé:</strong> {bk.seatNo} ({bk.ticketType || bk.cabinClass}) ·{' '}
             <strong className="text-slate-700">Trạng thái:</strong>{' '}
             <span
               className={`badge ${
