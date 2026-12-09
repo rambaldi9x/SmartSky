@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArcElement,
   BarElement,
@@ -21,7 +21,8 @@ const TOPIC_BADGE_MAP = {
   MRO: 'badge-red',
   FLIGHT: 'badge-blue',
   ADMIN: 'badge-indigo',
-  AUTH: 'badge-slate'
+  AUTH: 'badge-slate',
+  CREW: 'badge-green'
 };
 
 function getTopicBadgeClass(topic = '') {
@@ -30,25 +31,10 @@ function getTopicBadgeClass(topic = '') {
   return matched ? TOPIC_BADGE_MAP[matched] : 'badge-indigo';
 }
 
-export default function ReportsPage({ summary, logs = [], session = null, notify, onAddLog, onRefresh }) {
+export default function ReportsPage({ summary, logs = [], onRefresh }) {
   const [report, setReport] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [topicFilter, setTopicFilter] = useState('ALL');
-
-  const isAdmin = session?.role === 'ADMIN';
-  const [users, setUsers] = useState([]);
-  const [showAddUser, setShowAddUser] = useState(false);
-  const [newUser, setNewUser] = useState({ username: '', fullName: '', role: 'OCC', password: '' });
-
-  const loadAdminUsers = useCallback(async () => {
-    if (!isAdmin) return;
-    try {
-      const list = await apiFetch('/admin/users');
-      setUsers(Array.isArray(list) ? list : []);
-    } catch {
-      // ignore if unauthorized
-    }
-  }, [isAdmin]);
 
   useEffect(() => {
     let mounted = true;
@@ -57,53 +43,10 @@ export default function ReportsPage({ summary, logs = [], session = null, notify
         if (mounted) setReport(res);
       })
       .catch(() => {});
-    if (isAdmin) {
-      loadAdminUsers();
-    }
     return () => {
       mounted = false;
     };
-  }, [summary, isAdmin, loadAdminUsers]);
-
-  async function handleCreateUser(e) {
-    e.preventDefault();
-    try {
-      const created = await apiFetch('/admin/users', {
-        method: 'POST',
-        body: JSON.stringify(newUser)
-      });
-      notify?.(`Đã tạo tài khoản @${created.username} (${created.role}) thành công!`);
-      onAddLog?.(`Admin tạo tài khoản mới @${created.username} (${created.role}).`);
-      setNewUser({ username: '', fullName: '', role: 'OCC', password: '' });
-      setShowAddUser(false);
-      await loadAdminUsers();
-      onRefresh?.();
-    } catch (err) {
-      notify?.(err.message || 'Lỗi tạo tài khoản mới', true);
-    }
-  }
-
-  async function handleToggleUserActive(u) {
-    try {
-      const updated = await apiFetch(`/admin/users/${u.username}/toggle-active`, { method: 'PATCH' });
-      notify?.(`Tài khoản @${updated.username}: ${updated.active ? 'Đang hoạt động' : 'Đã tạm khóa'}`);
-      onAddLog?.(`Admin chuyển trạng thái @${updated.username} -> ${updated.active ? 'Hoạt động' : 'Tạm khóa'}.`);
-      await loadAdminUsers();
-    } catch (err) {
-      notify?.(err.message || 'Lỗi thay đổi trạng thái tài khoản', true);
-    }
-  }
-
-  async function handleUnlockUser(u) {
-    try {
-      const updated = await apiFetch(`/admin/users/${u.username}/unlock`, { method: 'POST' });
-      notify?.(`Đã mở khóa an ninh tài khoản @${updated.username}!`);
-      onAddLog?.(`Admin mở khóa bảo mật tài khoản @${updated.username}.`);
-      await loadAdminUsers();
-    } catch (err) {
-      notify?.(err.message || 'Lỗi mở khóa tài khoản', true);
-    }
-  }
+  }, [summary]);
 
   const events = summary?.recentEvents || [];
   const filteredEvents = events.filter((ev) => {
@@ -311,152 +254,6 @@ export default function ReportsPage({ summary, logs = [], session = null, notify
           </div>
         </div>
       </div>
-
-      {/* Admin IAM Governance Panel (Only for ADMIN) */}
-      {isAdmin && (
-        <div className="glass-card rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-bold text-[#1e2438]">
-                Quản trị Tài khoản &amp; Phân quyền Hệ thống (IAM)
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                Kiểm soát trạng thái tài khoản nhân sự/hành khách, mở khóa an ninh và cấp tài khoản RBAC mới
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAddUser((p) => !p)}
-              className="btn-primary px-3.5 py-1.5 text-xs whitespace-nowrap"
-            >
-              {showAddUser ? 'Đóng biểu mẫu' : '+ Cấp tài khoản mới'}
-            </button>
-          </div>
-
-          {showAddUser && (
-            <form
-              onSubmit={handleCreateUser}
-              className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs items-end"
-            >
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Username</label>
-                <input
-                  value={newUser.username}
-                  onChange={(e) => setNewUser((p) => ({ ...p, username: e.target.value }))}
-                  required
-                  placeholder="vd: occ02"
-                  className="input-glass py-1.5"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Họ và tên</label>
-                <input
-                  value={newUser.fullName}
-                  onChange={(e) => setNewUser((p) => ({ ...p, fullName: e.target.value }))}
-                  required
-                  placeholder="Nguyễn Văn A"
-                  className="input-glass py-1.5"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Vai trò RBAC</label>
-                <select
-                  value={newUser.role}
-                  onChange={(e) => setNewUser((p) => ({ ...p, role: e.target.value }))}
-                  className="input-glass py-1.5"
-                >
-                  <option value="OCC">OCC</option>
-                  <option value="GROUND">GROUND</option>
-                  <option value="MRO">MRO</option>
-                  <option value="PASSENGER">PASSENGER</option>
-                  <option value="ADMIN">ADMIN</option>
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">Mật khẩu khởi tạo</label>
-                <input
-                  type="password"
-                  value={newUser.password}
-                  onChange={(e) => setNewUser((p) => ({ ...p, password: e.target.value }))}
-                  required
-                  placeholder="••••••••"
-                  className="input-glass py-1.5"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <button type="submit" className="w-full btn-primary py-2 text-xs">
-                  Lưu tài khoản
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-indigo-50/70 text-slate-600 uppercase">
-                <tr>
-                  <th className="py-2.5 px-3 rounded-tl-lg">Tài khoản</th>
-                  <th className="py-2.5 px-3">Nhân sự / Hành khách</th>
-                  <th className="py-2.5 px-3">Vai trò RBAC</th>
-                  <th className="py-2.5 px-3">Trạng thái bảo mật</th>
-                  <th className="py-2.5 px-3 rounded-tr-lg text-right">Điều hành IAM</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-indigo-50">
-                {users.map((u) => {
-                  const isSelfAdmin = u.username === 'admin' || u.username === session?.username;
-                  const isLocked = Boolean(u.lockedUntil) || u.failedAttempts >= 5;
-                  return (
-                    <tr key={u.userId} className="hover:bg-indigo-50/40 transition">
-                      <td className="py-2.5 px-3 font-mono font-bold text-indigo-700 whitespace-nowrap">
-                        @{u.username}
-                      </td>
-                      <td className="py-2.5 px-3 font-semibold text-[#1e2438]">{u.fullName}</td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <span className="badge badge-blue">{u.role}</span>
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        {!u.active ? (
-                          <span className="badge badge-red">Đã vô hiệu hóa</span>
-                        ) : isLocked ? (
-                          <span className="badge badge-amber">Khóa an ninh ({u.lockedUntil || '5/5'})</span>
-                        ) : (
-                          <span className="badge badge-green">Đang hoạt động</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {(isLocked || u.failedAttempts > 0) && (
-                            <button
-                              type="button"
-                              onClick={() => handleUnlockUser(u)}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 font-semibold text-[11px] transition"
-                            >
-                              Mở khóa
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={isSelfAdmin}
-                            onClick={() => handleToggleUserActive(u)}
-                            className={`px-2.5 py-1 rounded-lg border font-semibold text-[11px] transition disabled:opacity-40 ${
-                              u.active
-                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border-rose-200'
-                                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border-indigo-200'
-                            }`}
-                          >
-                            {u.active ? 'Tạm khóa TK' : 'Kích hoạt'}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Session Timeline + Audit Trail */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

@@ -75,7 +75,7 @@ export default function GlobalSearchModal({ isOpen, onClose, onNavigate, allowed
         <div className="max-h-96 overflow-y-auto p-3 space-y-3 text-xs">
           {!query.trim() ? (
             <div className="py-6 text-center text-slate-400">
-              Nhập từ khóa để tìm kiếm xuyên suốt 15 bảng PostgreSQL (`SS801`, `HAN`, `PNR801`, `VN-A885`...)
+              Nhập từ khóa để tìm kiếm nhanh trên toàn hệ thống (SS801, HAN, PNR801, VN-A885...)
             </div>
           ) : loading ? (
             <div className="py-6 text-center text-indigo-500 font-medium">Đang truy vấn hệ thống...</div>

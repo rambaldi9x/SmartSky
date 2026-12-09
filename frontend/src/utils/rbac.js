@@ -2,9 +2,8 @@ export const ROLE_POLICIES = {
   ADMIN: {
     role: 'ADMIN',
     label: 'Quản trị hệ thống (ADMIN)',
-    shortLabel: 'ADMIN · Quản trị Hệ thống',
+    shortLabel: 'ADMIN · Toàn quyền 7 phân hệ',
     badgeClass: 'badge-blue',
-    workspaceHint: 'Không gian Quản trị viên (ADMIN): Toàn quyền cấu hình Sân bay, Điều hành bay, Tổ bay, Vé QR, Hành lý/IoT, Bảo dưỡng & Thống kê.',
     allowedTabs: ['dashboard', 'operations', 'fleet', 'passengers', 'baggage_iot', 'maint_ai', 'reports'],
     defaultTab: 'dashboard',
     perms: {
@@ -14,6 +13,7 @@ export const ROLE_POLICIES = {
       cycleFlightStatus: true,
       viewCrewSection: true,
       assignCrew: true,
+      manageCrew: true,
       manageAircraft: true,
       bookTicket: true,
       checkinQr: true,
@@ -33,7 +33,6 @@ export const ROLE_POLICIES = {
     label: 'Điều hành bay (OCC)',
     shortLabel: 'OCC · Khai thác, Tổ bay & AI',
     badgeClass: 'badge-green',
-    workspaceHint: 'Không gian Điều hành bay (OCC): Quản lý Sân bay/Đường bay, Lập lịch bay, Tổ bay (FDP ≤ 100h), Bảo dưỡng, AI Dự báo & Thống kê.',
     allowedTabs: ['dashboard', 'operations', 'fleet', 'maint_ai', 'reports'],
     defaultTab: 'dashboard',
     perms: {
@@ -43,6 +42,7 @@ export const ROLE_POLICIES = {
       cycleFlightStatus: true,
       viewCrewSection: true,
       assignCrew: true,
+      manageCrew: true,
       manageAircraft: true,
       bookTicket: false,
       checkinQr: false,
@@ -59,10 +59,9 @@ export const ROLE_POLICIES = {
   },
   GROUND: {
     role: 'GROUND',
-    label: 'Mặt đất & Gate (GROUND)',
-    shortLabel: 'GROUND · Check-in QR, Hành lý & IoT',
+    label: 'Nhân viên Mặt đất (GROUND)',
+    shortLabel: 'GROUND · Vé QR, Hành lý & IoT',
     badgeClass: 'badge-amber',
-    workspaceHint: 'Không gian Nhân viên Mặt đất (GROUND): Check-in QR, Hành lý 4 chặng (PPBM), Cảm biến IoT & Điều chỉnh trạng thái chuyến bay.',
     allowedTabs: ['passengers', 'baggage_iot', 'operations'],
     defaultTab: 'passengers',
     perms: {
@@ -72,6 +71,7 @@ export const ROLE_POLICIES = {
       cycleFlightStatus: true,
       viewCrewSection: false,
       assignCrew: false,
+      manageCrew: false,
       manageAircraft: false,
       bookTicket: true,
       checkinQr: true,
@@ -89,9 +89,8 @@ export const ROLE_POLICIES = {
   MRO: {
     role: 'MRO',
     label: 'Kỹ sư Bảo dưỡng (MRO)',
-    shortLabel: 'MRO · Bảo dưỡng, Tàu bay & IoT Động cơ',
+    shortLabel: 'MRO · Bảo dưỡng, Tàu bay & IoT',
     badgeClass: 'badge-red',
-    workspaceHint: 'Không gian Kỹ sư Bảo dưỡng (MRO): Lập lịch & Nghiệm thu CRS mở khóa tàu bay, AI Dự báo, Giờ bay đội tàu & Cảm biến IoT.',
     allowedTabs: ['maint_ai', 'fleet', 'baggage_iot'],
     defaultTab: 'maint_ai',
     perms: {
@@ -101,6 +100,7 @@ export const ROLE_POLICIES = {
       cycleFlightStatus: false,
       viewCrewSection: false,
       assignCrew: false,
+      manageCrew: false,
       manageAircraft: true,
       bookTicket: false,
       checkinQr: false,
@@ -120,7 +120,6 @@ export const ROLE_POLICIES = {
     label: 'Hành khách (PASSENGER)',
     shortLabel: 'PASSENGER · Đặt vé QR & Tra cứu bay',
     badgeClass: 'badge-blue',
-    workspaceHint: 'Cổng Hành khách (PASSENGER): Chọn ghế & Đặt vé QR trực tuyến, Quản lý vé QR của tôi và Tra cứu lịch bay.',
     allowedTabs: ['passengers', 'operations'],
     defaultTab: 'passengers',
     perms: {
@@ -130,6 +129,7 @@ export const ROLE_POLICIES = {
       cycleFlightStatus: false,
       viewCrewSection: false,
       assignCrew: false,
+      manageCrew: false,
       manageAircraft: false,
       bookTicket: true,
       checkinQr: false,

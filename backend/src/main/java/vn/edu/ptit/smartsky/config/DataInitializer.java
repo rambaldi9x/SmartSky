@@ -1,6 +1,7 @@
 package vn.edu.ptit.smartsky.config;
 
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import vn.edu.ptit.smartsky.dto.ApiDtos.BaggageCreateRequest;
@@ -26,13 +27,14 @@ public class DataInitializer implements CommandLineRunner {
     private final BookingAndQrService bookingService;
     private final BaggageAndIotService baggageService;
     private final PasswordEncoder encoder;
+    private final JdbcTemplate jdbcTemplate;
 
     public DataInitializer(
             AppUserRepository userRepo, AirportRepository airportRepo, RouteRepository routeRepo,
             AircraftRepository aircraftRepo, CrewMemberRepository crewRepo, FlightRepository flightRepo,
             TicketQrRepository ticketRepo, GroundServiceIotRepository iotRepo,
             MaintenanceScheduleRepository maintRepo, BookingAndQrService bookingService,
-            BaggageAndIotService baggageService, PasswordEncoder encoder) {
+            BaggageAndIotService baggageService, PasswordEncoder encoder, JdbcTemplate jdbcTemplate) {
         this.userRepo = userRepo;
         this.airportRepo = airportRepo;
         this.routeRepo = routeRepo;
@@ -45,19 +47,26 @@ public class DataInitializer implements CommandLineRunner {
         this.bookingService = bookingService;
         this.baggageService = baggageService;
         this.encoder = encoder;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
     public void run(String... args) {
-        if (userRepo.count() == 0) {
-            seedUser("admin", "SmartSky@2026", "Điền Văn Công (K25DTCN420)", "ADMIN");
-            seedUser("occ", "SmartSky@2026", "Phạm Thị Thanh Huyền (B25DTVT005)", "OCC");
-            seedUser("ground", "SmartSky@2026", "Nguyễn Thị Anh Đào (K25DTCN425)", "GROUND");
-            seedUser("mro", "SmartSky@2026", "Nguyễn Khánh (K25DTCN444)", "MRO");
-            seedUser("pax", "SmartSky@2026", "Cao Hồng Sơn (B25DTCN054)", "PASSENGER");
+        // Đảm bảo chỉ mục ghế trống chỉ áp dụng với các đặt chỗ chưa hủy (hỗ trợ trả ghế TC-24)
+        try {
+            jdbcTemplate.execute("ALTER TABLE booking DROP CONSTRAINT IF EXISTS uq_flight_seat");
+            jdbcTemplate.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_active_flight_seat ON booking (flight_id, seat_no) WHERE status <> 'Đã hủy'");
+        } catch (Exception ignored) {
         }
 
-        // Fallback seed if running against an empty DB where init.sql wasn't mounted
+        if (userRepo.count() == 0) {
+            seedUser("admin", "SmartSky@2026", "Điền Văn Công", "ADMIN");
+            seedUser("occ", "SmartSky@2026", "Phạm Thị Thanh Huyền", "OCC");
+            seedUser("ground", "SmartSky@2026", "Nguyễn Thị Anh Đào", "GROUND");
+            seedUser("mro", "SmartSky@2026", "Nguyễn Khánh", "MRO");
+            seedUser("pax", "SmartSky@2026", "Cao Hồng Sơn", "PASSENGER");
+        }
+
         if (airportRepo.count() == 0) {
             saveAp("HAN", "Cảng HKQT Nội Bài", "Hà Nội", 24);
             saveAp("SGN", "Cảng HKQT Tân Sơn Nhất", "TP. Hồ Chí Minh", 28);
@@ -70,6 +79,8 @@ public class DataInitializer implements CommandLineRunner {
             Route r2 = saveRt("SGN", "HAN", 1160, 130);
             Route r3 = saveRt("HAN", "DAD", 630, 80);
             Route r4 = saveRt("SGN", "DAD", 610, 80);
+            saveRt("HAN", "PQC", 1240, 135);
+            saveRt("SGN", "CXR", 320, 60);
 
             Aircraft a1 = saveAc("VN-A881", "Boeing 787-9 Dreamliner", 274, 1390.0, "Sẵn sàng");
             Aircraft a2 = saveAc("VN-A882", "Airbus A350-900", 305, 860.0, "Sẵn sàng");
@@ -79,17 +90,18 @@ public class DataInitializer implements CommandLineRunner {
 
             saveCrew("Cơ trưởng Lê Hoàng Nam", "Cơ trưởng", "VN-ATPL-1088", 78.0, "Đang trực");
             saveCrew("Cơ trưởng Vũ Minh Quân", "Cơ trưởng", "VN-ATPL-1092", 94.0, "Sắp chạm trần");
+            saveCrew("Cơ phó Trần Quốc Bảo", "Cơ phó", "VN-CPL-2041", 66.0, "Đang trực");
             saveCrew("TV Trưởng Nguyễn Mai Lan", "Tiếp viên trưởng", "VN-CAB-3015", 72.0, "Đang trực");
+            saveCrew("Tiếp viên Phạm Thu Hà", "Tiếp viên", "VN-CAB-3089", 92.5, "Sắp chạm trần");
+            saveCrew("Cơ phó Đặng Hải Đăng", "Cơ phó", "VN-CPL-2099", 45.0, "Đang nghỉ");
 
             Flight f1 = saveFl("SS801", r1, a1, "08:00", "10:10", "G04", "Đúng giờ");
             Flight f2 = saveFl("SS802", r2, a2, "09:30", "11:40", "G12", "Đang lên tàu");
             saveFl("SS803", r3, a3, "11:15", "12:35", "G06", "Đúng giờ");
-            Flight f4 = saveFl("SS804", r4, a4, "14:00", "15:20", "G09", "Trễ chuyến");
+            saveFl("SS804", r4, a4, "14:00", "15:20", "G09", "Trễ chuyến");
 
-            saveSensor("IOT-FUEL-01", f1, "Xe tiếp nhiên liệu Jet A-1", "FUEL", 82.0, "%", 100.0);
-            saveSensor("IOT-ENG-02", f1, "Cảm biến nhiệt động cơ số 2", "ENGINE_TEMP", 88.5, "°C", 95.0);
-            saveSensor("IOT-STAIR-03", f2, "Xe thang / Cầu ống lồng G12", "STAIR", 100.0, "%", 100.0);
-            saveSensor("IOT-CATER-04", f4, "Xe cung ứng suất ăn mặt đất", "CATERING", 64.0, "%", 100.0);
+            saveFlightSensors(f1);
+            saveFlightSensors(f2);
 
             MaintenanceSchedule ms = new MaintenanceSchedule();
             ms.setAircraft(a5);
@@ -103,20 +115,28 @@ public class DataInitializer implements CommandLineRunner {
             List<Flight> fls = flightRepo.findAll();
             if (!fls.isEmpty()) {
                 var t1 = bookingService.createBookingAndIssueQr(new BookingCreateRequest(
-                        "Điền Văn Công", "001098012420", "congdv.k25dtcn420@stu.ptit.edu.vn",
+                        "Điền Văn Công", "001098012420", "cong.dv@smartsky.vn",
                         "0337752555", fls.get(0).getFlightId(), "12A", "Thương gia"), "system-seed");
                 var t2 = bookingService.createBookingAndIssueQr(new BookingCreateRequest(
-                        "Phạm Thị Thanh Huyền", "001195005005", "huyenpt.b25dtvt005@stu.ptit.edu.vn",
+                        "Phạm Thị Thanh Huyền", "001195005005", "huyen.ptt@smartsky.vn",
                         "0965842633", fls.get(0).getFlightId(), "14B", "Phổ thông"), "system-seed");
                 if (fls.size() > 1) {
                     bookingService.createBookingAndIssueQr(new BookingCreateRequest(
-                            "Nguyễn Văn Toàn", "001091045800", "toannv.k25dtcn458@stu.ptit.edu.vn",
+                            "Nguyễn Văn Toàn", "001091045800", "toan.nv@smartsky.vn",
                             "0976650734", fls.get(1).getFlightId(), "02C", "Thương gia"), "system-seed");
                 }
                 baggageService.registerBaggage(new BaggageCreateRequest(t1.getBooking().getPnrCode(), 19.5), "system-seed");
                 baggageService.registerBaggage(new BaggageCreateRequest(t2.getBooking().getPnrCode(), 26.5), "system-seed");
             }
         }
+    }
+
+    private void saveFlightSensors(Flight f) {
+        String code = f.getFlightNo().replaceAll("[^A-Za-z0-9]", "");
+        saveSensor("IOT-" + code + "-FUEL", f, "Xe tiếp nhiên liệu Jet A-1", "FUEL", 82.0, "%", 100.0);
+        saveSensor("IOT-" + code + "-ENG", f, "Cảm biến nhiệt động cơ", "ENGINE_TEMP", 88.5, "°C", 95.0);
+        saveSensor("IOT-" + code + "-STR", f, "Xe thang / Cầu ống lồng " + f.getGate(), "STAIR", 100.0, "%", 100.0);
+        saveSensor("IOT-" + code + "-CAT", f, "Xe cung ứng suất ăn mặt đất", "CATERING", 64.0, "%", 100.0);
     }
 
     private void seedUser(String u, String rawPass, String name, String role) {

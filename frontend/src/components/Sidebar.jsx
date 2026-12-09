@@ -32,7 +32,6 @@ export default function Sidebar({
 
   return (
     <aside className="w-full lg:w-[252px] glass-sidebar flex-shrink-0 flex flex-col justify-between lg:h-screen lg:sticky lg:top-0 overflow-hidden relative">
-      {/* Decorative Air-Traffic Control Tower & Cloud Silhouette */}
       <svg
         className="hidden lg:block pointer-events-none absolute bottom-12 left-0 w-44 h-44 opacity-25 text-indigo-300"
         viewBox="0 0 200 200"

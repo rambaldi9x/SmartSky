@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 function drawCrispFallback(canvas, text) {
@@ -44,8 +44,10 @@ function drawCrispFallback(canvas, text) {
 
 export default function QrTicketModal({ ticket, canCheckin = true, onClose, onCheckin }) {
   const canvasRef = useRef(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    setSubmitting(false);
     if (ticket && canvasRef.current) {
       const payload = ticket.qrPayload || `SMARTSKY|TICKET|${ticket.booking?.pnrCode}`;
       QRCode.toCanvas(canvasRef.current, payload, {
@@ -63,6 +65,16 @@ export default function QrTicketModal({ ticket, canCheckin = true, onClose, onCh
   const pax = bk.passenger || {};
   const flight = bk.flight || {};
   const route = flight.route ? `${flight.route.originCode} → ${flight.route.destCode}` : '';
+
+  async function handleConfirmCheckin() {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onCheckin(ticket.qrPayload);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
@@ -97,39 +109,20 @@ export default function QrTicketModal({ ticket, canCheckin = true, onClose, onCh
 
         <div className="bg-indigo-50/50 border border-indigo-100/80 rounded-2xl p-3.5 text-xs space-y-1.5">
           <div>
-            <strong className="text-slate-700">Hành khách:</strong> {bk.passengerTitle ? `${bk.passengerTitle} ` : ''}
-            {pax.fullName || 'Hành khách'} (
+            <strong className="text-slate-700">Hành khách:</strong> {pax.fullName || 'Hành khách'} (
             {canCheckin || !pax.idCard || pax.idCard.length <= 4 ? pax.idCard || '--' : `••••••••${pax.idCard.slice(-4)}`})
-            {((bk.adultCount ?? 1) > 1 || (bk.childCount ?? 0) > 0 || (bk.infantCount ?? 0) > 0) && (
-              <span className="ml-1 text-indigo-700 font-semibold">
-                · {bk.adultCount ?? 1} NL
-                {(bk.childCount ?? 0) > 0 ? ` + ${bk.childCount} TE` : ''}
-                {(bk.infantCount ?? 0) > 0 ? ` + ${bk.infantCount} EB` : ''}
-              </span>
-            )}
           </div>
-          {pax.phone && (
-            <div>
-              <strong className="text-slate-700">Liên hệ:</strong> {pax.phone}
-              {pax.email ? ` · ${pax.email}` : ''}
-            </div>
-          )}
           <div>
             <strong className="text-slate-700">Chuyến bay:</strong> {flight.flightNo || '--'} ·{' '}
-            <strong className="text-slate-700">Ngày bay:</strong> {bk.departureDate || 'Hôm nay'} ·{' '}
             <strong className="text-slate-700">Giờ KH:</strong> {flight.depTime || '--'} ·{' '}
             <strong className="text-slate-700">Cửa:</strong> {flight.gate || '--'}
           </div>
           <div>
-            <strong className="text-slate-700">Hình thức:</strong> {bk.tripType || 'Một chiều'}
-            {bk.pairedPnr ? ` (Khứ hồi · ${bk.pairedPnr})` : ''} ·{' '}
-            <strong className="text-slate-700">Hành lý:</strong> {bk.baggageKg ?? 7} kg
-            {bk.promoCode && (
-              <span className="ml-1 text-emerald-700 font-semibold">· Mã {bk.promoCode}</span>
-            )}
+            <strong className="text-slate-700">Ghế / Hạng:</strong> {bk.seatNo} ({bk.cabinClass}) ·{' '}
+            <strong className="text-slate-700">Giá vé:</strong>{' '}
+            {Number(bk.fareVnd || 0).toLocaleString('vi-VN')} đ
           </div>
           <div>
-            <strong className="text-slate-700">Ghế / Loại vé:</strong> {bk.seatNo} ({bk.ticketType || bk.cabinClass}) ·{' '}
             <strong className="text-slate-700">Trạng thái:</strong>{' '}
             <span
               className={`badge ${
@@ -152,10 +145,11 @@ export default function QrTicketModal({ ticket, canCheckin = true, onClose, onCh
         ) : ticket.checkinStatus !== 'Đã Check-in' ? (
           canCheckin ? (
             <button
-              onClick={() => onCheckin(ticket.qrPayload)}
-              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-md shadow-emerald-500/20 transition"
+              onClick={handleConfirmCheckin}
+              disabled={submitting}
+              className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold shadow-md shadow-emerald-500/20 transition"
             >
-              Xác nhận Check-in bằng mã QR này
+              {submitting ? 'Đang xác thực QR...' : 'Xác nhận Check-in bằng mã QR này'}
             </button>
           ) : (
             <div className="w-full py-2.5 px-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-center text-xs font-medium">

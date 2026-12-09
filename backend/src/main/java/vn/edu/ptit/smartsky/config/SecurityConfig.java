@@ -59,8 +59,22 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/v1/**", "/actuator/**").permitAll()
+                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                .requestMatchers("/api/v1/auth/**", "/actuator/**").permitAll()
+                .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().permitAll()
+            )
+            .exceptionHandling(ex -> ex
+                .authenticationEntryPoint((req, res, e) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType("application/json;charset=UTF-8");
+                    res.getWriter().write("{\"error\":\"UNAUTHORIZED\",\"message\":\"Vui lòng đăng nhập JWT để truy cập SmartSky\"}");
+                })
+                .accessDeniedHandler((req, res, e) -> {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    res.setContentType("application/json;charset=UTF-8");
+                    res.getWriter().write("{\"error\":\"FORBIDDEN\",\"message\":\"Vai trò RBAC hiện tại không có quyền thực hiện thao tác này\"}");
+                })
             )
             .addFilterBefore(new OncePerRequestFilter() {
                 @Override
@@ -81,16 +95,6 @@ public class SecurityConfig {
                             res.getWriter().write("{\"error\":\"UNAUTHORIZED\",\"message\":\"Token JWT không hợp lệ hoặc đã hết hạn\"}");
                             return;
                         }
-                    } else {
-                        var demoAuth = new UsernamePasswordAuthenticationToken(
-                                "demo_operator", null, List.of(
-                                        new SimpleGrantedAuthority("ROLE_ADMIN"),
-                                        new SimpleGrantedAuthority("ROLE_OCC"),
-                                        new SimpleGrantedAuthority("ROLE_GROUND"),
-                                        new SimpleGrantedAuthority("ROLE_MRO"),
-                                        new SimpleGrantedAuthority("ROLE_PASSENGER")
-                                ));
-                        SecurityContextHolder.getContext().setAuthentication(demoAuth);
                     }
                     chain.doFilter(req, res);
                 }

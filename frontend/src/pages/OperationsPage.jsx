@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import GlassSelect from '../components/GlassSelect.jsx';
 import { ClockIcon, MapPinIcon, PlaneIcon } from '../components/Icons.jsx';
 
 function addMinutesToTime(hhmm, mins) {
@@ -478,31 +479,27 @@ export default function OperationsPage({
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1 font-semibold">Đường bay khai thác</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Đường bay khai thác"
                     value={effectiveRouteId}
-                    onChange={(e) => setNewRouteId(e.target.value)}
-                    className="input-glass"
-                  >
-                    {routes.map((r) => (
-                      <option key={r.routeId} value={r.routeId}>
-                        {r.originCode} → {r.destCode} ({r.distanceKm} km · {r.stdDurationMin}p)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setNewRouteId(String(v))}
+                    options={routes.map((r) => ({
+                      value: String(r.routeId),
+                      label: `${r.originCode} → ${r.destCode} (${r.distanceKm} km · ${r.stdDurationMin}p)`
+                    }))}
+                  />
                 </div>
                 <div>
                   <label className="block text-slate-600 mb-1 font-semibold">Tàu bay phân công</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Tàu bay phân công"
                     value={effectiveAircraftId}
-                    onChange={(e) => setNewAircraftId(e.target.value)}
-                    className="input-glass"
-                  >
-                    {aircrafts.map((a) => (
-                      <option key={a.aircraftId} value={a.aircraftId}>
-                        {a.aircraftId} – {a.model} ({a.status})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setNewAircraftId(String(v))}
+                    options={aircrafts.map((a) => ({
+                      value: a.aircraftId,
+                      label: `${a.aircraftId} – ${a.model} (${a.status})`
+                    }))}
+                  />
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>

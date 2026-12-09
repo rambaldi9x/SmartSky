@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import GlassSelect from '../components/GlassSelect.jsx';
 import { BaggageIcon, ClockIcon, SensorMiniIcon, SparkleIcon } from '../components/Icons.jsx';
 
 const BAG_STAGES = [
@@ -53,6 +54,7 @@ function getSensorTheme(serviceType, isAlert) {
 export default function BaggageIotPage({
   baggages = [],
   tickets = [],
+  flights = [],
   iotState = { running: true, sensors: [] },
   perms = { viewBaggageSection: true, manageBaggage: true, viewIotSection: true, controlIot: true },
   onToggleIot,
@@ -61,7 +63,9 @@ export default function BaggageIotPage({
   onAddLog
 }) {
   const [selectedPnr, setSelectedPnr] = useState('');
-  const [bagWeight, setBagWeight] = useState(18);
+  const [bagWeight, setBagWeight] = useState('18');
+  const [bagSearch, setBagSearch] = useState('');
+  const [iotFlightFilter, setIotFlightFilter] = useState('ALL');
   const [ppbmWarning, setPpbmWarning] = useState('');
 
   const activeTickets = tickets.filter(
@@ -69,6 +73,22 @@ export default function BaggageIotPage({
   );
   const effectivePnr = selectedPnr || activeTickets[0]?.booking?.pnrCode || '';
   const sensors = iotState.sensors || [];
+
+  const filteredBaggages = useMemo(() => {
+    const q = bagSearch.trim().toLowerCase();
+    if (!q) return baggages;
+    return baggages.filter(
+      (b) =>
+        b.baggageTag?.toLowerCase().includes(q) ||
+        b.booking?.pnrCode?.toLowerCase().includes(q) ||
+        b.rfidEpc?.toLowerCase().includes(q)
+    );
+  }, [baggages, bagSearch]);
+
+  const filteredSensors = useMemo(() => {
+    if (iotFlightFilter === 'ALL') return sensors;
+    return sensors.filter((s) => String(s.flight?.flightId) === String(iotFlightFilter));
+  }, [sensors, iotFlightFilter]);
 
   const summaryStats = useMemo(() => {
     const overweight = baggages.filter((b) => b.isOverweight || b.weightKg > 23).length;
@@ -94,7 +114,11 @@ export default function BaggageIotPage({
       notify('Chưa có mã PNR hợp lệ để gắn thẻ hành lý.', true);
       return;
     }
-    const weightKg = Number(bagWeight);
+    const weightKg = parseFloat(bagWeight);
+    if (Number.isNaN(weightKg) || weightKg < 0.5 || weightKg > 60) {
+      notify('Trọng lượng hành lý hợp lệ từ 0,5 kg đến 60 kg.', true);
+      return;
+    }
     try {
       const created = await apiFetch('/baggage', {
         method: 'POST',
@@ -236,7 +260,16 @@ export default function BaggageIotPage({
                   Đồng bộ kiểm soát an ninh PPBM và định vị từng điểm quét sân bay
                 </p>
               </div>
-              <span className="badge badge-indigo">Miễn cước: ≤ 23 kg</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={bagSearch}
+                  onChange={(e) => setBagSearch(e.target.value)}
+                  placeholder="Tra cứu mã BAG / PNR..."
+                  className="input-glass w-44 py-1 text-xs"
+                />
+                <span className="badge badge-indigo">Miễn cước: ≤ 23 kg</span>
+              </div>
             </div>
 
             {perms.manageBaggage && (
@@ -286,7 +319,7 @@ export default function BaggageIotPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-indigo-50">
-                  {baggages.map((bg) => {
+                  {filteredBaggages.map((bg) => {
                     const stageIdx = Math.min(3, Math.max(0, bg.stageIdx ?? 0));
                     const over = bg.isOverweight || bg.weightKg > 23;
                     const doneAll = stageIdx >= 3;
@@ -341,6 +374,11 @@ export default function BaggageIotPage({
                           <span className={`badge ${doneAll ? 'badge-green' : stageIdx >= 2 ? 'badge-indigo' : 'badge-blue'}`}>
                             {stageIdx + 1}/4 · {BAG_STAGES[stageIdx]}
                           </span>
+                          {bg.updatedAt && (
+                            <div className="text-[10px] font-mono text-slate-400 mt-1">
+                              Quét lúc: {String(bg.updatedAt).replace('T', ' ').slice(0, 19)}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-2.5 whitespace-nowrap">
                           {doneAll ? (
@@ -359,10 +397,10 @@ export default function BaggageIotPage({
                       </tr>
                     );
                   })}
-                  {baggages.length === 0 && (
+                  {filteredBaggages.length === 0 && (
                     <tr>
                       <td colSpan={5} className="py-6 text-center text-slate-400">
-                        Chưa có hành lý nào được gắn thẻ QR.
+                        Không tìm thấy kiện hành lý nào phù hợp.
                       </td>
                     </tr>
                   )}
@@ -378,7 +416,7 @@ export default function BaggageIotPage({
               perms.viewBaggageSection ? 'xl:col-span-5' : ''
             }`}
           >
-            <div className="flex items-start justify-between gap-3 mb-4">
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-sm font-bold text-[#1e2438]">
                   Dịch vụ Mặt đất &amp; Cảm biến IoT
@@ -387,18 +425,34 @@ export default function BaggageIotPage({
                   Đồng bộ trực tiếp mỗi 2,5 giây · Ngưỡng cảnh báo động cơ &gt; 95°C
                 </p>
               </div>
-              {perms.controlIot && (
-                <button
-                  onClick={onToggleIot}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap flex-shrink-0 transition shadow-sm ${
-                    iotState.running
-                      ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  }`}
-                >
-                  {iotState.running ? 'Tạm dừng IoT' : 'Bật luồng IoT'}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <GlassSelect
+                  ariaLabel="Lọc IoT theo chuyến bay"
+                  value={iotFlightFilter}
+                  onChange={(v) => setIotFlightFilter(String(v))}
+                  className="w-40"
+                  triggerClassName="py-1 px-2.5 text-xs"
+                  options={[
+                    { value: 'ALL', label: 'Tất cả chuyến' },
+                    ...flights.map((f) => ({
+                      value: String(f.flightId),
+                      label: `Chuyến ${f.flightNo}`
+                    }))
+                  ]}
+                />
+                {perms.controlIot && (
+                  <button
+                    onClick={onToggleIot}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap flex-shrink-0 transition shadow-sm ${
+                      iotState.running
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    }`}
+                  >
+                    {iotState.running ? 'Tạm dừng IoT' : 'Bật luồng IoT'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div
@@ -406,7 +460,7 @@ export default function BaggageIotPage({
                 !perms.viewBaggageSection ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-2 xl:grid-cols-1'
               } gap-3 text-xs`}
             >
-              {sensors.map((s) => {
+              {filteredSensors.map((s) => {
                 const isEngine = s.serviceType === 'ENGINE_TEMP';
                 const maxVal = isEngine ? 110 : 100;
                 const val = s.telemetryVal ?? 0;

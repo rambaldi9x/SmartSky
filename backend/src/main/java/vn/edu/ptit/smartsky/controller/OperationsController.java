@@ -9,6 +9,7 @@ import vn.edu.ptit.smartsky.entity.*;
 import vn.edu.ptit.smartsky.service.MasterAndFlightService;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -25,19 +26,19 @@ public class OperationsController {
     @PostMapping("/airports")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public Airport createAirport(@Valid @RequestBody AirportRequest req, Authentication auth) {
-        return service.createAirport(req, auth != null ? auth.getName() : "admin");
+        return service.createAirport(req, auth.getName());
     }
 
     @PutMapping("/airports/{code}")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public Airport updateAirport(@PathVariable String code, @Valid @RequestBody AirportUpdateRequest req, Authentication auth) {
-        return service.updateAirport(code, req, auth != null ? auth.getName() : "admin");
+        return service.updateAirport(code, req, auth.getName());
     }
 
     @PatchMapping("/airports/{code}/toggle-status")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public Airport toggleAirportStatus(@PathVariable String code, Authentication auth) {
-        return service.toggleAirportStatus(code, auth != null ? auth.getName() : "admin");
+        return service.toggleAirportStatus(code, auth.getName());
     }
 
     @GetMapping("/routes")
@@ -46,7 +47,7 @@ public class OperationsController {
     @PostMapping("/routes")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public Route createRoute(@Valid @RequestBody RouteRequest req, Authentication auth) {
-        return service.createRoute(req, auth != null ? auth.getName() : "admin");
+        return service.createRoute(req, auth.getName());
     }
 
     @GetMapping("/flights")
@@ -55,25 +56,25 @@ public class OperationsController {
     @PostMapping("/flights")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public Flight createFlight(@Valid @RequestBody FlightCreateRequest req, Authentication auth) {
-        return service.createFlight(req, auth != null ? auth.getName() : "occ");
+        return service.createFlight(req, auth.getName());
     }
 
     @PatchMapping("/flights/{flightId}/cycle-status")
     @PreAuthorize("hasAnyRole('ADMIN','OCC','GROUND')")
     public Flight cycleFlightStatus(@PathVariable Integer flightId, Authentication auth) {
-        return service.cycleFlightStatus(flightId, auth != null ? auth.getName() : "occ");
+        return service.cycleFlightStatus(flightId, auth.getName());
     }
 
     @PatchMapping("/flights/{flightId}/status")
     @PreAuthorize("hasAnyRole('ADMIN','OCC','GROUND')")
     public Flight updateFlightStatus(@PathVariable Integer flightId, @Valid @RequestBody FlightStatusRequest req, Authentication auth) {
-        return service.updateFlightStatus(flightId, req.status(), auth != null ? auth.getName() : "occ");
+        return service.updateFlightStatus(flightId, req.status(), auth.getName());
     }
 
     @PatchMapping("/flights/{flightId}/gate")
     @PreAuthorize("hasAnyRole('ADMIN','OCC','GROUND')")
     public Flight updateFlightGate(@PathVariable Integer flightId, @Valid @RequestBody FlightGateRequest req, Authentication auth) {
-        return service.updateFlightGate(flightId, req.gate(), auth != null ? auth.getName() : "occ");
+        return service.updateFlightGate(flightId, req.gate(), auth.getName());
     }
 
     @GetMapping("/aircrafts")
@@ -82,11 +83,42 @@ public class OperationsController {
     @PostMapping("/aircrafts")
     @PreAuthorize("hasAnyRole('ADMIN','OCC','MRO')")
     public Aircraft createAircraft(@Valid @RequestBody AircraftCreateRequest req, Authentication auth) {
-        return service.createAircraft(req, auth != null ? auth.getName() : "admin");
+        return service.createAircraft(req, auth.getName());
+    }
+
+    @PatchMapping("/aircrafts/{aircraftId}/add-hours")
+    @PreAuthorize("hasAnyRole('ADMIN','OCC','MRO')")
+    public Aircraft addAircraftHours(@PathVariable String aircraftId, @Valid @RequestBody AircraftHoursRequest req, Authentication auth) {
+        return service.addAircraftHours(aircraftId, req.addHours(), auth.getName());
     }
 
     @GetMapping("/crew")
     public List<CrewMember> getCrew() { return service.getAllCrew(); }
+
+    @PostMapping("/crew")
+    @PreAuthorize("hasAnyRole('ADMIN','OCC')")
+    public CrewMember createCrew(@Valid @RequestBody CrewCreateRequest req, Authentication auth) {
+        return service.createCrewMember(req, auth.getName());
+    }
+
+    @PatchMapping("/crew/{crewId}/toggle-leave")
+    @PreAuthorize("hasAnyRole('ADMIN','OCC')")
+    public CrewMember toggleCrewLeave(@PathVariable Integer crewId, Authentication auth) {
+        return service.toggleCrewLeave(crewId, auth.getName());
+    }
+
+    @PostMapping("/crew/{crewId}/reset-hours")
+    @PreAuthorize("hasAnyRole('ADMIN','OCC')")
+    public CrewMember resetCrewHours(@PathVariable Integer crewId, Authentication auth) {
+        return service.resetCrewMonthlyHours(crewId, auth.getName());
+    }
+
+    @DeleteMapping("/crew/{crewId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public Map<String, Object> deleteCrew(@PathVariable Integer crewId, Authentication auth) {
+        service.deleteCrewMember(crewId, auth.getName());
+        return Map.of("deleted", true, "crewId", crewId);
+    }
 
     @GetMapping("/crew/assignments")
     public List<FlightCrewAssignment> getAssignments() { return service.getAllAssignments(); }
@@ -94,6 +126,6 @@ public class OperationsController {
     @PostMapping("/crew/assign")
     @PreAuthorize("hasAnyRole('ADMIN','OCC')")
     public FlightCrewAssignment assignCrew(@Valid @RequestBody CrewAssignRequest req, Authentication auth) {
-        return service.assignCrew(req, auth != null ? auth.getName() : "occ");
+        return service.assignCrew(req, auth.getName());
     }
 }

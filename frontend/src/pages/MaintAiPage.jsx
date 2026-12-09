@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import GlassSelect from '../components/GlassSelect.jsx';
 import { SparkleIcon, WrenchAiIcon } from '../components/Icons.jsx';
 
 function getLocalTodayIso() {
@@ -49,7 +50,7 @@ export default function MaintAiPage({
       const aActive = a.status === 'Đang bảo dưỡng' ? 0 : 1;
       const bActive = b.status === 'Đang bảo dưỡng' ? 0 : 1;
       if (aActive !== bActive) return aActive - bActive;
-      return (b.id || 0) - (a.id || 0);
+      return (b.maintId || 0) - (a.maintId || 0);
     });
   }, [maintenance, maintFilter]);
 
@@ -144,43 +145,43 @@ export default function MaintAiPage({
             <div className="space-y-3 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Chọn chuyến bay phân tích</label>
-                <select
+                <GlassSelect
+                  ariaLabel="Chọn chuyến bay phân tích"
                   value={effectiveFlightId}
-                  onChange={(e) => setSelectedFlightId(e.target.value)}
-                  className="input-glass"
-                >
-                  {flights.map((f) => (
-                    <option key={f.flightId} value={f.flightId}>
-                      {f.flightNo} ({f.route?.originCode} → {f.route?.destCode} · {f.aircraft?.aircraftId})
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setSelectedFlightId(String(v))}
+                  options={flights.map((f) => ({
+                    value: String(f.flightId),
+                    label: `${f.flightNo} (${f.route?.originCode} → ${f.route?.destCode} · ${f.aircraft?.aircraftId})`
+                  }))}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Thời tiết tại sân bay</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Thời tiết tại sân bay"
                     value={weather}
-                    onChange={(e) => setWeather(e.target.value)}
-                    className="input-glass"
-                  >
-                    <option value="Quang đãng">Quang đãng (+4%)</option>
-                    <option value="Mưa vừa">Mưa vừa (+18%)</option>
-                    <option value="Bão gió mạnh">Bão gió mạnh (+38%)</option>
-                  </select>
+                    onChange={(v) => setWeather(v)}
+                    options={[
+                      { value: 'Quang đãng', label: 'Quang đãng (+4%)' },
+                      { value: 'Mưa vừa', label: 'Mưa vừa (+18%)' },
+                      { value: 'Bão gió mạnh', label: 'Bão gió mạnh (+38%)' }
+                    ]}
+                  />
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Mật độ không lưu</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Mật độ không lưu"
                     value={trafficDensity}
-                    onChange={(e) => setTrafficDensity(e.target.value)}
-                    className="input-glass"
-                  >
-                    <option value="Thấp">Thấp &lt; 60% (+3%)</option>
-                    <option value="Trung bình">Trung bình 60–85% (+10%)</option>
-                    <option value="Cao điểm">Cao điểm &gt; 85% (+22%)</option>
-                  </select>
+                    onChange={(v) => setTrafficDensity(v)}
+                    options={[
+                      { value: 'Thấp', label: 'Thấp < 60% (+3%)' },
+                      { value: 'Trung bình', label: 'Trung bình 60–85% (+10%)' },
+                      { value: 'Cao điểm', label: 'Cao điểm > 85% (+22%)' }
+                    ]}
+                  />
                 </div>
               </div>
 

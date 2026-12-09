@@ -18,6 +18,25 @@ export default function FleetCrewPage({
   const [acModel, setAcModel] = useState('Airbus A321neo');
   const [acSeats, setAcSeats] = useState(203);
   const [acLimit, setAcLimit] = useState(1500);
+  const [showAddCrew, setShowAddCrew] = useState(false);
+  const [crewForm, setCrewForm] = useState({ fullName: '', role: 'Cơ phó', licenseNo: '', status: 'Đang trực' });
+
+  async function handleCreateCrewMember(e) {
+    e.preventDefault();
+    try {
+      const created = await apiFetch('/crew', {
+        method: 'POST',
+        body: JSON.stringify(crewForm)
+      });
+      onAddLog?.(`Bổ sung nhân sự tổ bay mới: ${created.fullName} (${created.role}).`);
+      notify(`Đã thêm nhân sự tổ bay ${created.fullName} (${created.licenseNo})!`);
+      setCrewForm({ fullName: '', role: 'Cơ phó', licenseNo: '', status: 'Đang trực' });
+      setShowAddCrew(false);
+      onRefresh();
+    } catch (err) {
+      notify(err.message || 'Lỗi thêm nhân sự tổ bay', true);
+    }
+  }
 
   const stats = useMemo(() => {
     const ready = aircrafts.filter((a) => a.status === 'Sẵn sàng').length;
@@ -51,6 +70,31 @@ export default function FleetCrewPage({
       onRefresh();
     } catch (err) {
       notify(err.message || 'Lỗi phân công tổ bay', true);
+    }
+  }
+
+  async function handleAddAircraftHours(aircraftId, hoursToAdd = 4) {
+    try {
+      const updated = await apiFetch(`/aircrafts/${aircraftId}/add-hours`, {
+        method: 'PATCH',
+        body: JSON.stringify({ addHours: hoursToAdd })
+      });
+      onAddLog?.(`Cộng +${hoursToAdd}h cho tàu bay ${aircraftId} (${updated.flightHours}/${updated.hourLimit}h).`);
+      notify(`Đã cập nhật giờ bay tích lũy tàu ${aircraftId}: ${updated.flightHours}h!`);
+      onRefresh();
+    } catch (err) {
+      notify(err.message || 'Lỗi cập nhật giờ bay tàu bay', true);
+    }
+  }
+
+  async function handleToggleCrewLeave(member) {
+    try {
+      const updated = await apiFetch(`/crew/${member.crewId}/toggle-leave`, { method: 'PATCH' });
+      onAddLog?.(`Chuyển trạng thái ${updated.fullName} sang: ${updated.status}.`);
+      notify(`${updated.fullName} → ${updated.status}`);
+      onRefresh();
+    } catch (err) {
+      notify(err.message || 'Lỗi đổi trạng thái nghỉ phép tổ bay', true);
     }
   }
 
@@ -239,7 +283,22 @@ export default function FleetCrewPage({
                       </div>
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap">
-                      <span className={`badge ${stCls}`}>{a.status}</span>
+                      <div className="flex items-center gap-2">
+                        <span className={`badge ${stCls}`}>{a.status}</span>
+                        {pct >= 90 && a.status === 'Sẵn sàng' && (
+                          <span className="badge badge-amber">Cần bảo dưỡng sớm</span>
+                        )}
+                        {perms.manageAircraft && (
+                          <button
+                            type="button"
+                            onClick={() => handleAddAircraftHours(a.aircraftId, 4)}
+                            className="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[11px] transition"
+                            title="Cộng thêm 4 giờ bay tích lũy"
+                          >
+                            +4h bay
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -262,8 +321,65 @@ export default function FleetCrewPage({
                   <span className="badge badge-slate">Chỉ xem</span>
                 )}
               </div>
-              <span className="badge badge-indigo">Trần giới hạn FDP: 100 giờ/tháng</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="badge badge-indigo">Trần giới hạn FDP: 100 giờ/tháng</span>
+                {perms.manageCrew && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddCrew((p) => !p)}
+                    className="btn-primary px-3 py-1.5 text-xs whitespace-nowrap"
+                  >
+                    {showAddCrew ? 'Đóng' : '+ Thêm nhân sự'}
+                  </button>
+                )}
+              </div>
             </div>
+
+            {showAddCrew && perms.manageCrew && (
+              <form
+                onSubmit={handleCreateCrewMember}
+                className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs mb-4 items-end"
+              >
+                <div className="sm:col-span-4">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Họ tên nhân sự</label>
+                  <input
+                    value={crewForm.fullName}
+                    onChange={(e) => setCrewForm((p) => ({ ...p, fullName: e.target.value }))}
+                    required
+                    placeholder="VD: Cơ phó Phạm Gia Huy"
+                    className="input-glass py-1.5"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chức danh</label>
+                  <select
+                    value={crewForm.role}
+                    onChange={(e) => setCrewForm((p) => ({ ...p, role: e.target.value }))}
+                    className="input-glass py-1.5"
+                  >
+                    <option value="Cơ trưởng">Cơ trưởng</option>
+                    <option value="Cơ phó">Cơ phó</option>
+                    <option value="Tiếp viên trưởng">Tiếp viên trưởng</option>
+                    <option value="Tiếp viên">Tiếp viên</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Mã chứng chỉ</label>
+                  <input
+                    value={crewForm.licenseNo}
+                    onChange={(e) => setCrewForm((p) => ({ ...p, licenseNo: e.target.value }))}
+                    required
+                    placeholder="VN-CPL-2099"
+                    className="input-glass py-1.5 uppercase font-mono"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <button type="submit" className="w-full btn-primary py-2 text-xs">
+                    Lưu nhân sự
+                  </button>
+                </div>
+              </form>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left">
                 <thead className="bg-gradient-to-r from-indigo-50 to-sky-50 text-slate-600 uppercase">
@@ -321,7 +437,18 @@ export default function FleetCrewPage({
                           <span className="font-bold text-indigo-700">{latestFlight}</span>
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <span className={`badge ${cls}`}>{c.status}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`badge ${cls}`}>{c.status}</span>
+                            {perms.manageCrew && (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleCrewLeave(c)}
+                                className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10.5px] font-semibold transition"
+                              >
+                                {c.status === 'Đang nghỉ' ? 'Vào trực' : 'Nghỉ phép'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                         {perms.assignCrew && (
                           <td className="py-3 px-3 whitespace-nowrap">

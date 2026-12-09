@@ -60,23 +60,6 @@ public class ApiDtos {
             @NotBlank String gate
     ) {}
 
-    public record AdminUserCreateRequest(
-            @NotBlank String username,
-            @NotBlank String fullName,
-            @NotBlank String role,
-            @NotBlank String password
-    ) {}
-
-    public record AdminUserDto(
-            Integer userId,
-            String username,
-            String fullName,
-            String role,
-            boolean active,
-            int failedAttempts,
-            String lockedUntil
-    ) {}
-
     public record AircraftCreateRequest(
             @NotBlank String aircraftId,
             @NotBlank String model,
@@ -84,9 +67,36 @@ public class ApiDtos {
             @DecimalMin("100.0") double hourLimit
     ) {}
 
+    public record AircraftHoursRequest(
+            @DecimalMin("0.5") @DecimalMax("500.0") double addHours
+    ) {}
+
+    public record CrewCreateRequest(
+            @NotBlank String fullName,
+            @NotBlank String role,
+            @NotBlank String licenseNo,
+            Double monthlyHours,
+            String status
+    ) {}
+
+    public record CrewUpdateRequest(
+            @NotBlank String fullName,
+            @NotBlank String role,
+            @NotBlank String licenseNo,
+            String status
+    ) {}
+
     public record CrewAssignRequest(
             @NotNull Integer flightId,
             @NotNull Integer crewId
+    ) {}
+
+    public record PassengerRequest(
+            @NotBlank String fullName,
+            @NotBlank String idCard,
+            String email,
+            String phone,
+            String loyaltyTier
     ) {}
 
     public record BookingCreateRequest(
@@ -96,56 +106,7 @@ public class ApiDtos {
             String phone,
             @NotNull Integer flightId,
             @NotBlank String seatNo,
-            @NotBlank String cabinClass,
-            String tripType,
-            String ticketType,
-            String departureDate,
-            String returnDate,
-            Integer returnFlightId,
-            String returnSeatNo,
-            Integer extraBaggageKg,
-            String passengerTitle,
-            Integer adultCount,
-            Integer childCount,
-            Integer infantCount,
-            String promoCode
-    ) {
-        public BookingCreateRequest(
-                String fullName,
-                String idCard,
-                String email,
-                String phone,
-                Integer flightId,
-                String seatNo,
-                String cabinClass
-        ) {
-            this(fullName, idCard, email, phone, flightId, seatNo, cabinClass,
-                    null, null, null, null, null, null, null, null, null, null, null, null);
-        }
-    }
-
-    public record ChangeSeatRequest(
-            @NotBlank String seatNo
-    ) {}
-
-    public record RescheduleBookingRequest(
-            Integer flightId,
-            String departureDate,
-            String seatNo
-    ) {}
-
-    public record AddBaggageRequest(
-            @Min(5) @Max(40) int extraBaggageKg
-    ) {}
-
-    public record NotificationSettingRequest(
-            Boolean enableFlightAlerts,
-            Boolean enableBookingQr,
-            Boolean enableBaggageIot,
-            Boolean enableMaintenanceAi,
-            Boolean enableSystemSecurity,
-            Boolean emailDigest,
-            Boolean soundAlert
+            @NotBlank String cabinClass
     ) {}
 
     public record QrCheckinRequest(
@@ -181,13 +142,13 @@ public class ApiDtos {
 
     public record DashboardSummary(
             long totalFlights,
-            double otpPercent,
+            double onTimeRate,
             long totalRevenueVnd,
-            long totalTickets,
+            long activeTickets,
             long activeAlerts,
-            boolean iotSimulatorRunning,
+            boolean iotRunning,
             List<Map<String, Object>> revenueByRoute,
-            List<Map<String, Object>> otpTrend7Days,
+            List<Map<String, Object>> otpTrend,
             List<Map<String, Object>> recentEvents,
             List<Map<String, Object>> routeShares,
             Map<String, Object> aiHighlight,

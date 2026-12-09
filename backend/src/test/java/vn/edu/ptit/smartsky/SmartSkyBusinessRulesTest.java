@@ -11,7 +11,7 @@ class SmartSkyBusinessRulesTest {
     void hmacSha256SignatureIsDeterministicAndTamperEvident() {
         BookingAndQrService svc = new BookingAndQrService(
                 null, null, null, null, null, null, null,
-                "PTIT_INT1450_07_NHOM8_SMARTSKY_HMAC_SHA256_KEY");
+                "SMARTSKY_TEST_HMAC_SHA256_SECRET_KEY");
         String payload = "SMARTSKY|TICKET|PNR801|SS801|12A|001098012420";
         String sig1 = svc.computeHmacSha256(payload);
         String sig2 = svc.computeHmacSha256(payload);
@@ -20,6 +20,15 @@ class SmartSkyBusinessRulesTest {
         assertEquals(64, sig1.length());
         assertEquals(sig1, sig2);
         assertNotEquals(sig1, tampered);
+    }
+
+    @Test
+    void ticketFareCalculationFollowsCabinClass() {
+        BookingAndQrService svc = new BookingAndQrService(
+                null, null, null, null, null, null, null,
+                "SMARTSKY_TEST_HMAC_SHA256_SECRET_KEY");
+        assertEquals(4_200_000L, svc.calculateFareVnd("Thương gia"));
+        assertEquals(1_850_000L, svc.calculateFareVnd("Phổ thông"));
     }
 
     @Test
