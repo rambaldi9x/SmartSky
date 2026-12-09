@@ -326,17 +326,21 @@ export default function OperationsPage({
                 placeholder="Tìm số hiệu, tuyến, tàu..."
                 className="input-glass w-44 py-1.5 text-xs"
               />
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                className="input-glass w-36 py-1.5 text-xs"
-              >
-                <option value="ALL">Tất cả trạng thái</option>
-                <option value="Đúng giờ">Đúng giờ</option>
-                <option value="Đang lên tàu">Đang lên tàu</option>
-                <option value="Trễ chuyến">Trễ chuyến</option>
-                <option value="Đã hạ cánh">Đã hạ cánh</option>
-              </select>
+              <div className="w-40">
+                <GlassSelect
+                  ariaLabel="Lọc trạng thái chuyến bay"
+                  value={filterStatus}
+                  onChange={(v) => setFilterStatus(v)}
+                  triggerClassName="!py-1.5 text-xs"
+                  options={[
+                    { value: 'ALL', label: 'Tất cả trạng thái' },
+                    { value: 'Đúng giờ', label: 'Đúng giờ' },
+                    { value: 'Đang lên tàu', label: 'Đang lên tàu' },
+                    { value: 'Trễ chuyến', label: 'Trễ chuyến' },
+                    { value: 'Đã hạ cánh', label: 'Đã hạ cánh' }
+                  ]}
+                />
+              </div>
             </div>
           </div>
 
@@ -408,16 +412,15 @@ export default function OperationsPage({
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         {perms.cycleFlightStatus ? (
-                          <select
-                            aria-label={`Cửa ${f.flightNo}`}
-                            value={f.gate}
-                            onChange={(e) => handleSetFlightGate(f, e.target.value)}
-                            className="bg-slate-100 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-800 focus:outline-none"
-                          >
-                            {gateOptions.map((g) => (
-                              <option key={g} value={g}>{g}</option>
-                            ))}
-                          </select>
+                          <div className="w-20">
+                            <GlassSelect
+                              ariaLabel={`Cửa ${f.flightNo}`}
+                              value={f.gate}
+                              onChange={(v) => handleSetFlightGate(f, v)}
+                              triggerClassName="!py-0.5 !px-2 !text-[11px] font-bold !rounded-lg !bg-slate-100"
+                              options={gateOptions.map((g) => ({ value: g, label: g }))}
+                            />
+                          </div>
                         ) : (
                           <span className="px-2 py-0.5 rounded bg-slate-100 font-bold text-slate-700">{f.gate}</span>
                         )}
@@ -427,17 +430,20 @@ export default function OperationsPage({
                       </td>
                       {perms.cycleFlightStatus && (
                         <td className="py-3 px-3 whitespace-nowrap">
-                          <select
-                            aria-label={`Trạng thái ${f.flightNo}`}
-                            value={f.status}
-                            onChange={(e) => handleSetFlightStatus(f, e.target.value)}
-                            className="bg-white border border-indigo-100 hover:border-indigo-300 rounded-lg px-2 py-1 text-[11px] font-semibold text-indigo-700 focus:outline-none"
-                          >
-                            <option value="Đúng giờ">Đúng giờ</option>
-                            <option value="Đang lên tàu">Đang lên tàu</option>
-                            <option value="Trễ chuyến">Trễ chuyến</option>
-                            <option value="Đã hạ cánh">Đã hạ cánh</option>
-                          </select>
+                          <div className="w-32">
+                            <GlassSelect
+                              ariaLabel={`Trạng thái ${f.flightNo}`}
+                              value={f.status}
+                              onChange={(v) => handleSetFlightStatus(f, v)}
+                              triggerClassName="!py-1 !px-2 !text-[11px] font-semibold !rounded-lg text-indigo-700"
+                              options={[
+                                { value: 'Đúng giờ', label: 'Đúng giờ' },
+                                { value: 'Đang lên tàu', label: 'Đang lên tàu' },
+                                { value: 'Trễ chuyến', label: 'Trễ chuyến' },
+                                { value: 'Đã hạ cánh', label: 'Đã hạ cánh' }
+                              ]}
+                            />
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -724,28 +730,20 @@ export default function OperationsPage({
 
             {perms.manageAirportsRoutes && showAddRoute && (
               <form onSubmit={handleAddRoute} className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                <select
+                <GlassSelect
+                  ariaLabel="Sân bay đi"
                   value={effectiveRtOrig}
-                  onChange={(e) => setRtOrig(e.target.value)}
-                  className="input-glass font-semibold py-1.5"
-                >
-                  {airports.map((a) => (
-                    <option key={a.airportCode} value={a.airportCode}>
-                      Đi: {a.airportCode}
-                    </option>
-                  ))}
-                </select>
-                <select
+                  onChange={(v) => setRtOrig(v)}
+                  triggerClassName="!py-1.5 font-semibold"
+                  options={airports.map((a) => ({ value: a.airportCode, label: `Đi: ${a.airportCode}` }))}
+                />
+                <GlassSelect
+                  ariaLabel="Sân bay đến"
                   value={effectiveRtDest}
-                  onChange={(e) => setRtDest(e.target.value)}
-                  className="input-glass font-semibold py-1.5"
-                >
-                  {airports.map((a) => (
-                    <option key={a.airportCode} value={a.airportCode}>
-                      Đến: {a.airportCode}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setRtDest(v)}
+                  triggerClassName="!py-1.5 font-semibold"
+                  options={airports.map((a) => ({ value: a.airportCode, label: `Đến: ${a.airportCode}` }))}
+                />
                 <input
                   type="number"
                   min={50}

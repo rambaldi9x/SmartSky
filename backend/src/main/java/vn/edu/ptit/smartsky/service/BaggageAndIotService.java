@@ -69,7 +69,19 @@ public class BaggageAndIotService {
         Booking bk = bookingRepo.findById(req.pnrCode().trim().toUpperCase())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy mã PNR: " + req.pnrCode()));
 
-        String tag = "BAG-" + (801 + baggageRepo.count() + ThreadLocalRandom.current().nextInt(10, 99));
+        int nextSeq = baggageRepo.findAll().stream()
+                .map(BaggageQr::getBaggageTag)
+                .filter(t -> t != null && t.startsWith("BAG-"))
+                .mapToInt(t -> {
+                    try {
+                        return Integer.parseInt(t.substring(4));
+                    } catch (NumberFormatException e) {
+                        return 800;
+                    }
+                })
+                .max()
+                .orElse(800) + 1;
+        String tag = "BAG-" + nextSeq;
         boolean overweight = req.weightKg() > 23.0;
 
         BaggageQr bag = new BaggageQr();

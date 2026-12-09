@@ -52,7 +52,7 @@ public class BookingAndQrService {
     }
 
     public List<TicketQr> getAllTickets() {
-        return ticketRepo.findAll(Sort.by(Sort.Direction.DESC, "ticketId"));
+        return ticketRepo.findAll(Sort.by(Sort.Direction.DESC, "booking.bookedAt"));
     }
 
     public List<Passenger> getAllPassengers() {
@@ -68,6 +68,11 @@ public class BookingAndQrService {
         } catch (Exception e) {
             throw new IllegalStateException("HMAC-SHA256 error", e);
         }
+    }
+
+    public static String normalizeSeatNo(String seatNo) {
+        if (seatNo == null) return "";
+        return seatNo.trim().toUpperCase().replaceFirst("^0+([1-9][0-9]*[A-Z]+)$", "$1");
     }
 
     public long calculateFareVnd(String cabinClass) {
@@ -101,10 +106,13 @@ public class BookingAndQrService {
         Flight flight = flightRepo.findById(req.flightId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy chuyến bay"));
 
-        String cleanSeat = req.seatNo().trim().toUpperCase();
+        String cleanSeat = normalizeSeatNo(req.seatNo());
         String cleanIdCard = req.idCard().trim();
+        String zeroPaddedSeat = cleanSeat.matches("^[1-9][A-Z]+$") ? "0" + cleanSeat : cleanSeat;
 
-        if (bookingRepo.existsByFlight_FlightIdAndSeatNoIgnoreCaseAndStatusNot(flight.getFlightId(), cleanSeat, "Đã hủy")) {
+        if (bookingRepo.existsByFlight_FlightIdAndSeatNoIgnoreCaseAndStatusNot(flight.getFlightId(), cleanSeat, "Đã hủy")
+                || (!zeroPaddedSeat.equals(cleanSeat)
+                        && bookingRepo.existsByFlight_FlightIdAndSeatNoIgnoreCaseAndStatusNot(flight.getFlightId(), zeroPaddedSeat, "Đã hủy"))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ghế " + cleanSeat + " trên chuyến " + flight.getFlightNo() + " đã có người đặt!");
         }
@@ -176,22 +184,37 @@ public class BookingAndQrService {
     public TicketQr verifyAndCheckinQr(QrCheckinRequest req, String actor) {
         String raw = req.qrOrPnr().trim();
         String pnr = raw;
+        boolean isQrPayload = raw.startsWith("SMARTSKY|TICKET|");
+        String[] qrParts = null;
         String providedSigPrefix = null;
 
-        if (raw.startsWith("SMARTSKY|TICKET|")) {
-            String[] parts = raw.split("\\|");
-            if (parts.length < 6) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Định dạng chuỗi mã QR không hợp lệ!");
+        if (isQrPayload) {
+            qrParts = raw.split("\\|", -1);
+            if (qrParts.length != 7 || !qrParts[6].startsWith("SIG:")) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "CẢNH BÁO AN NINH (BR-01): Định dạng chuỗi mã QR ký số không hợp lệ!");
             }
-            pnr = parts[2];
-            if (parts.length >= 7 && parts[6].startsWith("SIG:")) {
-                providedSigPrefix = parts[6].substring(4);
+            pnr = qrParts[2];
+            providedSigPrefix = qrParts[6].substring(4);
+            if (providedSigPrefix.length() < 16) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "CẢNH BÁO AN NINH (BR-01): Chữ ký số HMAC-SHA256 trên mã QR không hợp lệ hoặc bị cắt xén!");
             }
         }
 
         TicketQr tk = ticketRepo.findByBooking_PnrCodeIgnoreCase(pnr)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Không tìm thấy vé điện tử ứng với mã QR / PNR: " + raw));
+
+        if (isQrPayload) {
+            boolean fieldsMatch = tk.getBooking().getFlight().getFlightNo().equalsIgnoreCase(qrParts[3])
+                    && normalizeSeatNo(tk.getBooking().getSeatNo()).equals(normalizeSeatNo(qrParts[4]))
+                    && tk.getBooking().getPassenger().getIdCard().equalsIgnoreCase(qrParts[5]);
+            if (!fieldsMatch) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "CẢNH BÁO AN NINH (BR-01): Dữ liệu chuyến bay / số ghế / CCCD trên mã QR đã bị chỉnh sửa!");
+            }
+        }
 
         String corePayload = String.join("|", "SMARTSKY", "TICKET",
                 tk.getBooking().getPnrCode(),
@@ -200,7 +223,7 @@ public class BookingAndQrService {
                 tk.getBooking().getPassenger().getIdCard());
         String expectedSig = computeHmacSha256(corePayload);
         if (!expectedSig.equals(tk.getHmacSig()) ||
-                (providedSigPrefix != null && !expectedSig.startsWith(providedSigPrefix))) {
+                (isQrPayload && !expectedSig.startsWith(providedSigPrefix))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "CẢNH BÁO AN NINH (BR-01): Chữ ký số HMAC-SHA256 trên mã QR bị giả mạo!");
         }

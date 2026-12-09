@@ -8,6 +8,17 @@ const ECONOMY_ROWS = ['12', '14', '15'];
 const LEFT_COLS = ['A', 'B', 'C'];
 const RIGHT_COLS = ['D', 'E', 'F'];
 
+function normalizeSeatCode(code) {
+  return (code || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^0+([1-9][0-9]*[A-Z]+)$/, '$1');
+}
+
+const ALL_GRID_SEATS = [...BUSINESS_ROWS, ...ECONOMY_ROWS].flatMap((r) =>
+  [...LEFT_COLS, ...RIGHT_COLS].map((c) => `${r}${c}`)
+);
+
 function formatVnd(num) {
   if (!num) return '0 đ';
   return Number(num).toLocaleString('vi-VN') + ' đ';
@@ -77,11 +88,23 @@ export default function BookingQrPage({
       const bk = t.booking;
       if (!bk || bk.status === 'Đã hủy' || t.checkinStatus === 'Đã hủy') return;
       if (String(bk.flight?.flightId) === String(effectiveFlightId) && bk.seatNo) {
-        set.add(bk.seatNo.trim().toUpperCase());
+        set.add(normalizeSeatCode(bk.seatNo));
       }
     });
     return set;
   }, [tickets, effectiveFlightId]);
+
+  useEffect(() => {
+    const cur = normalizeSeatCode(bkSeat);
+    if (cur && occupiedSeats.has(cur)) {
+      const nextFree = ALL_GRID_SEATS.find((s) => !occupiedSeats.has(s));
+      if (nextFree) {
+        setBkSeat(nextFree);
+        const row = nextFree.replace(/[^0-9]/g, '');
+        setBkClass(BUSINESS_ROWS.includes(row) ? 'Thương gia' : 'Phổ thông');
+      }
+    }
+  }, [occupiedSeats, bkSeat]);
 
   const roleTickets = useMemo(() => {
     if (!perms.onlyOwnTickets) return tickets;
@@ -233,8 +256,9 @@ export default function BookingQrPage({
   }
 
   function renderSeatButton(seatCode) {
-    const taken = occupiedSeats.has(seatCode);
-    const active = bkSeat.trim().toUpperCase() === seatCode;
+    const normCode = normalizeSeatCode(seatCode);
+    const taken = occupiedSeats.has(normCode);
+    const active = normalizeSeatCode(bkSeat) === normCode;
     return (
       <button
         key={seatCode}
@@ -518,15 +542,17 @@ export default function BookingQrPage({
                 placeholder="Điện thoại"
                 className="input-glass py-1.5"
               />
-              <select
+              <GlassSelect
+                ariaLabel="Hạng thân thiết"
                 value={newPax.loyaltyTier}
-                onChange={(e) => setNewPax((p) => ({ ...p, loyaltyTier: e.target.value }))}
-                className="input-glass py-1.5"
-              >
-                <option value="Bạc">Hạng Bạc</option>
-                <option value="Vàng">Hạng Vàng</option>
-                <option value="Bạch Kim">Hạng Bạch Kim</option>
-              </select>
+                onChange={(v) => setNewPax((p) => ({ ...p, loyaltyTier: v }))}
+                triggerClassName="!py-1.5"
+                options={[
+                  { value: 'Bạc', label: 'Hạng Bạc' },
+                  { value: 'Vàng', label: 'Hạng Vàng' },
+                  { value: 'Bạch Kim', label: 'Hạng Bạch Kim' }
+                ]}
+              />
               <button type="submit" className="btn-primary py-1.5 text-xs">
                 Lưu hồ sơ
               </button>

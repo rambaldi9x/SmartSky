@@ -61,6 +61,10 @@ public class MaintenanceAndAiService {
     public MaintenanceSchedule scheduleMaintenance(MaintenanceCreateRequest req, String actor) {
         Aircraft ac = aircraftRepo.findById(req.aircraftId().trim().toUpperCase())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Không tìm thấy tàu bay"));
+        if ("Đang bảo dưỡng".equalsIgnoreCase(ac.getStatus())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tàu bay " + ac.getAircraftId() + " hiện đang có phiếu bảo dưỡng mở, vui lòng nghiệm thu CRS trước khi lập phiếu mới!");
+        }
 
         ac.setStatus("Đang bảo dưỡng");
         aircraftRepo.save(ac);

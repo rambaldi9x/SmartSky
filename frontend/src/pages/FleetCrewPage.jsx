@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { apiFetch } from '../api/client.js';
+import GlassSelect from '../components/GlassSelect.jsx';
 import { ClockIcon, FleetIcon, PlaneIcon, WrenchAiIcon } from '../components/Icons.jsx';
 
 export default function FleetCrewPage({
@@ -352,16 +353,18 @@ export default function FleetCrewPage({
                 </div>
                 <div className="sm:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Chức danh</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Chức danh tổ bay"
                     value={crewForm.role}
-                    onChange={(e) => setCrewForm((p) => ({ ...p, role: e.target.value }))}
-                    className="input-glass py-1.5"
-                  >
-                    <option value="Cơ trưởng">Cơ trưởng</option>
-                    <option value="Cơ phó">Cơ phó</option>
-                    <option value="Tiếp viên trưởng">Tiếp viên trưởng</option>
-                    <option value="Tiếp viên">Tiếp viên</option>
-                  </select>
+                    onChange={(v) => setCrewForm((p) => ({ ...p, role: v }))}
+                    triggerClassName="!py-1.5"
+                    options={[
+                      { value: 'Cơ trưởng', label: 'Cơ trưởng' },
+                      { value: 'Cơ phó', label: 'Cơ phó' },
+                      { value: 'Tiếp viên trưởng', label: 'Tiếp viên trưởng' },
+                      { value: 'Tiếp viên', label: 'Tiếp viên' }
+                    ]}
+                  />
                 </div>
                 <div className="sm:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Mã chứng chỉ</label>
@@ -453,22 +456,23 @@ export default function FleetCrewPage({
                         {perms.assignCrew && (
                           <td className="py-3 px-3 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              <select
-                                value={selectedFid}
-                                onChange={(e) =>
-                                  setSelectedFlightByCrew((prev) => ({
-                                    ...prev,
-                                    [c.crewId]: e.target.value
-                                  }))
-                                }
-                                className="input-glass py-1 px-2 text-xs w-36"
-                              >
-                                {flights.map((f) => (
-                                  <option key={f.flightId} value={f.flightId}>
-                                    {f.flightNo} ({f.route?.originCode}→{f.route?.destCode})
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="w-40">
+                                <GlassSelect
+                                  ariaLabel={`Chọn chuyến cho ${c.fullName}`}
+                                  value={selectedFid}
+                                  onChange={(v) =>
+                                    setSelectedFlightByCrew((prev) => ({
+                                      ...prev,
+                                      [c.crewId]: String(v)
+                                    }))
+                                  }
+                                  triggerClassName="!py-1 !px-2 text-xs"
+                                  options={flights.map((f) => ({
+                                    value: String(f.flightId),
+                                    label: `${f.flightNo} (${f.route?.originCode}→${f.route?.destCode})`
+                                  }))}
+                                />
+                              </div>
                               <button
                                 onClick={() => handleAssignCrew(c)}
                                 className="btn-primary px-3 py-1 text-xs whitespace-nowrap"

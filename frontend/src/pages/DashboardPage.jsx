@@ -11,6 +11,7 @@ import {
   Tooltip
 } from 'chart.js';
 import { Doughnut, Line } from 'react-chartjs-2';
+import GlassSelect from '../components/GlassSelect.jsx';
 import {
   ClockIcon,
   CoinIcon,
@@ -71,10 +72,10 @@ function formatRevMillion(vnd) {
 
 function classifyEvent(topic = '') {
   const t = topic.toUpperCase();
-  if (t.includes('AI')) return { tag: 'AI', cls: 'bg-indigo-100 text-indigo-700', Icon: SparkleIcon };
-  if (t.includes('QR') || t.includes('BOOKING')) return { tag: 'QR', cls: 'bg-emerald-100 text-emerald-700', Icon: QrMiniIcon };
-  if (t.includes('IOT') || t.includes('BAG')) return { tag: 'IoT', cls: 'bg-amber-100 text-amber-700', Icon: SensorMiniIcon };
-  if (t.includes('MRO')) return { tag: 'Bảo dưỡng', cls: 'bg-orange-100 text-orange-700', Icon: WrenchAiIcon };
+  if (t.startsWith('AI_')) return { tag: 'AI', cls: 'bg-indigo-100 text-indigo-700', Icon: SparkleIcon };
+  if (t.includes('QR') || t.startsWith('BOOKING')) return { tag: 'QR', cls: 'bg-emerald-100 text-emerald-700', Icon: QrMiniIcon };
+  if (t.startsWith('IOT') || t.startsWith('BAG')) return { tag: 'IoT', cls: 'bg-amber-100 text-amber-700', Icon: SensorMiniIcon };
+  if (t.startsWith('MRO')) return { tag: 'Bảo dưỡng', cls: 'bg-orange-100 text-orange-700', Icon: WrenchAiIcon };
   return { tag: 'Hệ thống', cls: 'bg-slate-100 text-slate-700', Icon: PlaneIcon };
 }
 
@@ -616,18 +617,18 @@ export default function DashboardPage({
                   {selectedHubAirport.name} ({selectedHubAirport.airportCode})
                 </span>
               </div>
-              <select
-                aria-label="Chọn cảng hàng không"
-                value={selectedHubAirport.airportCode}
-                onChange={(e) => setSelectedHubCode(e.target.value)}
-                className="text-[11px] font-bold bg-white/85 border border-indigo-100 rounded-lg px-2 py-0.5 text-indigo-700 focus:outline-none"
-              >
-                {(airports.length ? airports : [{ airportCode: 'HAN' }, { airportCode: 'SGN' }, { airportCode: 'DAD' }]).map((ap) => (
-                  <option key={ap.airportCode} value={ap.airportCode}>
-                    {ap.airportCode}
-                  </option>
-                ))}
-              </select>
+              <div className="w-20 flex-shrink-0">
+                <GlassSelect
+                  ariaLabel="Chọn cảng hàng không"
+                  value={selectedHubAirport.airportCode}
+                  onChange={(v) => setSelectedHubCode(v)}
+                  triggerClassName="!py-0.5 !px-2 !text-[11px] font-bold !rounded-lg !bg-white/90 text-indigo-700"
+                  options={(airports.length ? airports : [{ airportCode: 'HAN' }, { airportCode: 'SGN' }, { airportCode: 'DAD' }]).map((ap) => ({
+                    value: ap.airportCode,
+                    label: ap.airportCode
+                  }))}
+                />
+              </div>
             </div>
 
             <div className="relative z-10 mt-2 flex items-center gap-2">

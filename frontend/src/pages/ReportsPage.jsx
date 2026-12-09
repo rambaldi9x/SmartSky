@@ -10,31 +10,49 @@ import {
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import { apiFetch } from '../api/client.js';
+import GlassSelect from '../components/GlassSelect.jsx';
 import { BaggageIcon, CoinIcon, QrMiniIcon, WrenchAiIcon } from '../components/Icons.jsx';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
 const TOPIC_BADGE_MAP = {
   QR: 'badge-green',
+  BOOKING: 'badge-green',
+  PASSENGER: 'badge-blue',
+  BAGGAGE: 'badge-amber',
   AI: 'badge-indigo',
   IOT: 'badge-amber',
   MRO: 'badge-red',
   FLIGHT: 'badge-blue',
+  AIRPORT: 'badge-blue',
+  ROUTE: 'badge-blue',
+  AIRCRAFT: 'badge-indigo',
+  CREW: 'badge-green',
   ADMIN: 'badge-indigo',
-  AUTH: 'badge-slate',
-  CREW: 'badge-green'
+  AUTH: 'badge-slate'
 };
 
 function getTopicBadgeClass(topic = '') {
   const upper = topic.toUpperCase();
-  const matched = Object.keys(TOPIC_BADGE_MAP).find((k) => upper.includes(k));
+  const matched = Object.keys(TOPIC_BADGE_MAP).find((k) => upper.startsWith(k + '_') || upper === k);
   return matched ? TOPIC_BADGE_MAP[matched] : 'badge-indigo';
+}
+
+function matchesTopicFilter(topic = '', filter = 'ALL') {
+  if (filter === 'ALL') return true;
+  const u = topic.toUpperCase();
+  if (filter === 'QR') return u.startsWith('QR_') || u.startsWith('BOOKING_') || u.startsWith('PASSENGER_');
+  if (filter === 'FLIGHT') return u.startsWith('FLIGHT_') || u.startsWith('AIRPORT_') || u.startsWith('ROUTE_');
+  if (filter === 'CREW') return u.startsWith('CREW_') || u.startsWith('AIRCRAFT_');
+  return u.startsWith(filter + '_');
 }
 
 export default function ReportsPage({ summary, logs = [], onRefresh }) {
   const [report, setReport] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [topicFilter, setTopicFilter] = useState('ALL');
+
+  const reportSyncKey = `${summary?.totalFlights}-${summary?.totalTickets}-${summary?.checkedInTickets}-${summary?.totalRevenueVnd}-${summary?.totalBaggages}-${summary?.activeAlerts}`;
 
   useEffect(() => {
     let mounted = true;
@@ -46,11 +64,11 @@ export default function ReportsPage({ summary, logs = [], onRefresh }) {
     return () => {
       mounted = false;
     };
-  }, [summary]);
+  }, [reportSyncKey]);
 
   const events = summary?.recentEvents || [];
   const filteredEvents = events.filter((ev) => {
-    const matchTopic = topicFilter === 'ALL' || (ev.topic || '').includes(topicFilter);
+    const matchTopic = matchesTopicFilter(ev.topic || '', topicFilter);
     const q = searchTerm.trim().toLowerCase();
     const matchQ =
       !q ||
@@ -292,21 +310,24 @@ export default function ReportsPage({ summary, logs = [], onRefresh }) {
                   className="input-glass py-1.5 text-xs"
                 />
               </div>
-              <div className="w-36">
-                <select
+              <div className="w-40">
+                <GlassSelect
+                  ariaLabel="Lọc loại sự kiện"
                   value={topicFilter}
-                  onChange={(e) => setTopicFilter(e.target.value)}
-                  className="input-glass py-1.5 text-xs"
-                >
-                  <option value="ALL">Tất cả loại</option>
-                  <option value="QR">Vé QR / Booking</option>
-                  <option value="AI">AI Dự báo</option>
-                  <option value="IOT">Cảm biến IoT</option>
-                  <option value="MRO">Bảo dưỡng MRO</option>
-                  <option value="FLIGHT">Lịch bay &amp; Cửa</option>
-                  <option value="ADMIN">Quản trị IAM</option>
-                  <option value="AUTH">Xác thực</option>
-                </select>
+                  onChange={(v) => setTopicFilter(v)}
+                  triggerClassName="!py-1.5 text-xs"
+                  options={[
+                    { value: 'ALL', label: 'Tất cả loại' },
+                    { value: 'QR', label: 'Vé QR / Booking' },
+                    { value: 'AI', label: 'AI Dự báo' },
+                    { value: 'IOT', label: 'Cảm biến IoT' },
+                    { value: 'MRO', label: 'Bảo dưỡng MRO' },
+                    { value: 'FLIGHT', label: 'Lịch bay & Cửa' },
+                    { value: 'CREW', label: 'Tổ bay & Tàu bay' },
+                    { value: 'BAGGAGE', label: 'Hành lý RFID' },
+                    { value: 'AUTH', label: 'Xác thực' }
+                  ]}
+                />
               </div>
               <button
                 onClick={handleExportCsv}

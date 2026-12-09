@@ -275,17 +275,16 @@ export default function BaggageIotPage({
             {perms.manageBaggage && (
               <form onSubmit={handleAddBaggage} className="flex flex-wrap items-center gap-2 mb-4 text-xs">
                 <div className="flex-1 min-w-[200px]">
-                  <select
+                  <GlassSelect
+                    ariaLabel="Chọn mã PNR hành lý"
                     value={effectivePnr}
-                    onChange={(e) => setSelectedPnr(e.target.value)}
-                    className="input-glass py-1.5"
-                  >
-                    {activeTickets.map((t) => (
-                      <option key={t.booking.pnrCode} value={t.booking.pnrCode}>
-                        {t.booking.pnrCode} – {t.booking.passenger?.fullName} ({t.checkinStatus})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setSelectedPnr(v)}
+                    placeholder="Chưa có vé hợp lệ"
+                    options={activeTickets.map((t) => ({
+                      value: t.booking.pnrCode,
+                      label: `${t.booking.pnrCode} – ${t.booking.passenger?.fullName} (${t.checkinStatus})`
+                    }))}
+                  />
                 </div>
                 <div className="w-24 relative">
                   <input

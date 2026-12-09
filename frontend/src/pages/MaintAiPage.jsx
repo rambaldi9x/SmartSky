@@ -23,15 +23,7 @@ export default function MaintAiPage({
   const [trafficDensity, setTrafficDensity] = useState('Thấp');
   const [groundPct, setGroundPct] = useState(80);
 
-  const [aiResult, setAiResult] = useState({
-    flightNo: 'SS804',
-    delayProb: 68,
-    riskLevel: 'Rủi ro Cao',
-    recommendations: [
-      'Điều động bổ sung ngay 01 xe tiếp nhiên liệu & đội bốc xếp ưu tiên.',
-      'Điều chỉnh phương án mặt đất để giảm thời gian quay đầu.'
-    ]
-  });
+  const [aiResult, setAiResult] = useState(null);
 
   const [maintAircraftId, setMaintAircraftId] = useState('');
   const [checkType, setCheckType] = useState('A-Check (Định kỳ)');
@@ -116,7 +108,32 @@ export default function MaintAiPage({
     }
   }
 
-  const prob = aiResult.delayProb ?? 24;
+  const latestLogResult = useMemo(() => {
+    if (!aiLogs || aiLogs.length === 0) {
+      return {
+        flightNo: 'SS804',
+        delayProb: 68,
+        riskLevel: 'Rủi ro Cao',
+        recommendations: [
+          'Điều động bổ sung ngay 01 xe tiếp nhiên liệu & đội bốc xếp ưu tiên.',
+          'Điều chỉnh phương án mặt đất để giảm thời gian quay đầu.'
+        ]
+      };
+    }
+    const latest = aiLogs[0];
+    return {
+      flightNo: latest.flight?.flightNo || 'SS804',
+      delayProb: latest.delayProb ?? 68,
+      riskLevel: latest.riskLevel || 'Rủi ro Cao',
+      recommendations: (latest.advice || '')
+        .split('|')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    };
+  }, [aiLogs]);
+
+  const activeAiResult = aiResult || latestLogResult;
+  const prob = activeAiResult.delayProb ?? 24;
   const badgeClass = prob >= 60 ? 'badge-red' : prob >= 30 ? 'badge-amber' : 'badge-green';
   const strokeColor = prob >= 60 ? '#e11d48' : prob >= 30 ? '#f59e0b' : '#10b981';
   const ringR = 26;
@@ -228,14 +245,14 @@ export default function MaintAiPage({
                 <span className="absolute text-sm font-extrabold text-[#1e2438]">{prob}%</span>
               </div>
               <div>
-                <div className="text-xs text-slate-500 font-medium">Chuyến bay {aiResult.flightNo}</div>
+                <div className="text-xs text-slate-500 font-medium">Chuyến bay {activeAiResult.flightNo}</div>
                 <div className="mt-1">
-                  <span className={`badge ${badgeClass}`}>{aiResult.riskLevel}</span>
+                  <span className={`badge ${badgeClass}`}>{activeAiResult.riskLevel}</span>
                 </div>
               </div>
             </div>
             <ul className="text-xs text-slate-600 space-y-1.5 list-disc list-inside">
-              {(aiResult.recommendations || []).map((rec, idx) => (
+              {(activeAiResult.recommendations || []).map((rec, idx) => (
                 <li key={idx}>{rec}</li>
               ))}
             </ul>
@@ -280,29 +297,30 @@ export default function MaintAiPage({
               <form onSubmit={handleScheduleMaintenance} className="p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
                 <div className="sm:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Tàu bay</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Tàu bay bảo dưỡng"
                     value={effectiveMaintAcId}
-                    onChange={(e) => setMaintAircraftId(e.target.value)}
-                    className="input-glass py-1.5"
-                  >
-                    {aircrafts.map((a) => (
-                      <option key={a.aircraftId} value={a.aircraftId}>
-                        {a.aircraftId} ({a.status})
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setMaintAircraftId(v)}
+                    triggerClassName="!py-1.5"
+                    options={aircrafts.map((a) => ({
+                      value: a.aircraftId,
+                      label: `${a.aircraftId} (${a.status})`
+                    }))}
+                  />
                 </div>
                 <div className="sm:col-span-3">
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Hạng mục kiểm tra</label>
-                  <select
+                  <GlassSelect
+                    ariaLabel="Hạng mục kiểm tra"
                     value={checkType}
-                    onChange={(e) => setCheckType(e.target.value)}
-                    className="input-glass py-1.5"
-                  >
-                    <option value="A-Check (Định kỳ)">A-Check (Định kỳ)</option>
-                    <option value="C-Check (Tổng thể)">C-Check (Tổng thể)</option>
-                    <option value="Kiểm tra động cơ IoT">Kiểm tra động cơ IoT</option>
-                  </select>
+                    onChange={(v) => setCheckType(v)}
+                    triggerClassName="!py-1.5"
+                    options={[
+                      { value: 'A-Check (Định kỳ)', label: 'A-Check (Định kỳ)' },
+                      { value: 'C-Check (Tổng thể)', label: 'C-Check (Tổng thể)' },
+                      { value: 'Kiểm tra động cơ IoT', label: 'Kiểm tra động cơ IoT' }
+                    ]}
+                  />
                 </div>
                 <div className="sm:col-span-4">
                   <label className="block text-[11px] font-semibold text-slate-600 mb-1">Ngày dự kiến</label>
